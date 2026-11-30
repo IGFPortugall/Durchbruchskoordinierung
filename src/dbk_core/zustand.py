@@ -56,6 +56,7 @@ class Zustand(object):
         self.runden = {}     # Runden-ID -> Daten der Runde
         self.modelle = {}    # Modell-Kürzel -> {"besitzer", "aktuell", "versionen"}
         self.staende = {}    # "<Firma>|<Stand>" -> {"firma", "stand", "zeit", "runde", "anzahl"}
+        self.meilensteine = {}   # ID -> {"id", "name", "datum", "firma", "zeit"}
         self.ignoriert = []  # Ereignisse, die gegen die Regeln verstoßen
 
     # ------------------------------------------------------------ Auswertung
@@ -217,9 +218,13 @@ def berechne(ereignisse, projekt):
     """Faltet alle Ereignisse (beliebige Reihenfolge) zu einem ``Zustand``."""
     z = Zustand(projekt)
     alle = {}
+    termine = []
 
     for e in sorted(ereignisse, key=ev.sortierschluessel):
         art = e["art"]
+        if art == ev.TERMIN:
+            termine.append(e)   # erst am Ende anwenden – die Runde kann später einsortiert sein
+            continue
         if art == ev.PRUEFRUNDE_GESTARTET:
             d = dict(e["daten"])
             d["firma"] = e["firma"]
@@ -316,4 +321,31 @@ def berechne(ereignisse, projekt):
     for oid, o in alle.items():
         if o.daten is not None and not o.geloescht:
             z.objekte[oid] = o
+    for e in termine:
+        _termin(z, e)
     return z
+
+
+def _termin(z, e):
+    """Fristen und Meilensteine: der letzte Eintrag gilt, datum None entfernt."""
+    d = e["daten"]
+    typ, datum = d.get("typ"), d.get("datum")
+    if typ == "meilenstein":
+        if datum:
+            z.meilensteine[d["id"]] = {"id": d["id"], "name": d.get("name") or "", "datum": datum,
+                                       "firma": e["firma"], "zeit": e["zeit"]}
+        else:
+            z.meilensteine.pop(d["id"], None)
+        return
+    r = z.runden.get(d.get("runde"))
+    if r is None:
+        z.ignoriert.append(e)
+        return
+    if typ == "rundenfrist":
+        r["frist"] = datum
+    elif typ == "rollenfrist":
+        fristen = r.setdefault("rollenfristen", {})
+        if datum:
+            fristen[d["rolle"]] = datum
+        else:
+            fristen.pop(d["rolle"], None)

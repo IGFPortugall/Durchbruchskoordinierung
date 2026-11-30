@@ -26,7 +26,7 @@
   <div class="titel"><span id="projektname">Durchbruchskoordinierung</span></div>
   <div class="werkzeuge">
     <div class="segment" title="Ansicht umschalten – Auswahl und Ausschnitt bleiben erhalten">
-      <button id="modus-3d" class="an">3D</button><button id="modus-plan">Grundriss</button>
+      <button id="modus-3d" class="an">3D</button><button id="modus-plan">Grundriss</button><button id="modus-termine" title="Terminplan: Prüfrunden, Fristen je Rolle, Meilensteine">Termine</button>
     </div>
     <select id="geschoss" title="Geschoss: im 3D werden darüberliegende Geschosse ausgeblendet, im Grundriss wird 1,00 m über OKFF geschnitten"></select>
     <div class="trenner"></div>
@@ -90,6 +90,18 @@
 
   <section class="mitte">
     <div id="viewer" class="viewer" tabindex="0"></div>
+    <div id="terminplan" class="terminplan" hidden>
+      <div class="tp-leiste">
+        <b>Terminplan</b>
+        <span class="p-klein">Klick auf Runde oder Rolle filtert die Liste rechts · Fristen und Meilensteine darf jede Rolle setzen</span>
+        <span class="tp-rechts">
+          <span class="segment" id="tp-massstab"><button data-m="tage">Tage</button><button data-m="wochen" class="an">Wochen</button><button data-m="monate">Monate</button></span>
+          <button id="tp-heute" title="Zum heutigen Tag">Heute</button>
+          <button id="tp-excel" title="Terminplan als Excel-Liste">Excel</button>
+        </span>
+      </div>
+      <div id="tp-inhalt" class="tp-inhalt"></div>
+    </div>
     <div id="panel" class="panel" hidden></div>
     <div id="hinweis" class="hinweis"></div>
     <div id="legende" class="legende">
@@ -111,6 +123,7 @@
         </select>
         <label title="Nur Durchbrüche, bei denen Sie als Nächstes etwas tun müssen"><input id="filter-ich" type="checkbox" checked> Wartet auf mich</label>
       </div>
+      <div id="termin-filter" class="termin-filter" hidden></div>
       <div id="kennzahlen" class="kennzahlen"></div>
       <div id="liste" class="liste"></div>
     </div>

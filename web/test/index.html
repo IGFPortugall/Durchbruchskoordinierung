@@ -43,6 +43,12 @@ for (const [szenario, s] of Object.entries(fx.szenarien)) {
   pruefe(`${szenario}: entfällt`, Object.fromEntries([...z.objekte].map(([k, o]) => [k, o.entfaellt])), e.entfaellt);
   pruefe(`${szenario}: Runden`, Object.fromEntries(Object.entries(z.runden).map(([r, d]) =>
     [r, Object.fromEntries(["stand", "anzahl", "entfallen", "person"].map((k) => [k, d[k] ?? null]))])), e.runden_info);
+  if (e.termine) {
+    pruefe(`${szenario}: Fristen`, Object.fromEntries(Object.entries(z.runden).map(([r, d]) =>
+      [r, { frist: d.frist ?? null, rollenfristen: d.rollenfristen || {} }])), e.termine.fristen);
+    pruefe(`${szenario}: Meilensteine`, Object.fromEntries(Object.entries(z.meilensteine).map(([m, v]) =>
+      [m, { name: v.name, datum: v.datum }])), e.termine.meilensteine);
+  }
 }
 for (const [i, h] of (fx.hashes || []).entries()) pruefe(`geometrie_hash Beispiel ${i + 1}`, await geometrieHash(h.geometrie), h.hash);
 pruefe("ordnername", ["Architekt XY", "IGF", "Büro/Müller & Co."].map(ordnername), ["Architekt_XY", "IGF", "Büro_Müller_Co"]);

@@ -65,7 +65,7 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
   Daten, Verlauf, 3D-Bild und Grundriss-Ausschnitt. (§9)
 - **BCF 2.1** Export und Import (Kommentare, Status nach Bestätigung). (§9)
 
-## Phase 9 – Terminplan
+## Phase 9 – Terminplan ✓ (gebaut)
 
 - Bereich im Viewer: Prüfrunden, Prüfzeiträume je Rolle mit Frist, Meilensteine, Heute-Linie,
   Fortschritt aus Freigaben, überfällig rot; keine Abhängigkeiten; alle dürfen Fristen und

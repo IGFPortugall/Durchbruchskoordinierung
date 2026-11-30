@@ -269,6 +269,17 @@ def runden_fuellen(ordner, uhr):
         "objekte": {"Y:a": a["geometrie_hash"], "Y:b": b2["geometrie_hash"]}, "wert": "freigegeben", "kommentar": "Passt"})
     schreibe(uhr, twp, "12-01 12:05", "sammel", None, {
         "objekte": {"Y:a": a["geometrie_hash"], "Y:b": b2["geometrie_hash"]}, "wert": None, "kommentar": "Bitte Brandschutz beachten"})
+    # Terminplan: Fristen ändern, Rollenfristen, Meilensteine (einer wieder entfernt), Termin vor der Runde, unbekannte Runde
+    schreibe(uhr, arc, "12-01 09:59", "termin", None, {"typ": "rollenfrist", "runde": "R2", "rolle": "BS", "datum": "2026-12-20"})
+    schreibe(uhr, arc, "12-01 12:10", "termin", None, {"typ": "rundenfrist", "runde": "R2", "datum": "2026-12-15"})
+    schreibe(uhr, twp, "12-01 12:11", "termin", None, {"typ": "rollenfrist", "runde": "R2", "rolle": "TWP", "datum": "2026-12-10"})
+    schreibe(uhr, twp, "12-01 12:12", "termin", None, {"typ": "rollenfrist", "runde": "R2", "rolle": "ARC", "datum": "2026-12-11"})
+    schreibe(uhr, arc, "12-01 12:13", "termin", None, {"typ": "rollenfrist", "runde": "R2", "rolle": "ARC", "datum": None})
+    schreibe(uhr, tga, "12-01 12:14", "termin", None, {"typ": "meilenstein", "id": "m1", "name": "Rohbau EG", "datum": "2027-01-15"})
+    schreibe(uhr, tga, "12-01 12:15", "termin", None, {"typ": "meilenstein", "id": "m2", "name": "Ausschreibung", "datum": "2027-02-01"})
+    schreibe(uhr, arc, "12-01 12:16", "termin", None, {"typ": "meilenstein", "id": "m1", "name": "Rohbau EG", "datum": "2027-01-22"})
+    schreibe(uhr, arc, "12-01 12:17", "termin", None, {"typ": "meilenstein", "id": "m2", "datum": None})
+    schreibe(uhr, arc, "12-01 12:18", "termin", None, {"typ": "rundenfrist", "runde": "R9", "datum": "2026-12-31"})
     # „c erneut fehlend → weg“ prüft test_zustand.py
 
 
@@ -297,6 +308,11 @@ def sollwerte(ordner, projekt):
             "entfaellt": dict((oid, o.entfaellt) for oid, o in z.objekte.items()),
             "runden_info": dict((r, dict((k, d.get(k)) for k in ("stand", "anzahl", "entfallen", "person")))
                                 for r, d in z.runden.items()),
+            "termine": {
+                "fristen": dict((r, {"frist": d.get("frist"), "rollenfristen": d.get("rollenfristen") or {}})
+                                for r, d in z.runden.items()),
+                "meilensteine": dict((m, {"name": v["name"], "datum": v["datum"]}) for m, v in z.meilensteine.items()),
+            },
         },
     }
 

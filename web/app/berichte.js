@@ -78,6 +78,9 @@ ${[3, 4, 5, 6].map((f) => `<xf numFmtId="0" fontId="0" fillId="${f}" borderId="0
   return zipSync(Object.fromEntries(Object.entries(dateien).map(([k, v]) => [k, strToU8(v)])));
 }
 
+/** Beliebige Tabelle als XLSX; Zellen als Wert oder {v, wirkung} (farbig: freigabe/blockiert/offen/entfaellt). */
+export function tabelleExcel(blatt, kopf, zeilen, breiten) { return xlsx(blatt, kopf, zeilen, breiten); }
+
 /** Excel-Liste: eine Zeile je Durchbruch, je Rolle eine Statusspalte. */
 export function excelListe(eintraege, rollenNamen) {
   const kopf = ["Nummer", "Modell", "Stand", "Ebene", "Lage", "Form", "Breite / Ø [mm]", "Höhe / Länge [mm]", "Tiefe [mm]",

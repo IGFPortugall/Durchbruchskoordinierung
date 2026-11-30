@@ -34,7 +34,13 @@ Ohne Entwicklungs-Server fragt die App nach dem Projektordner (Chrome/Edge, File
 Dafür muss `web/` über `https://` oder `localhost` ausgeliefert werden – `file://` funktioniert nicht.
 
 Bedienung:
-- **3D / Grundriss** oben umschalten; Auswahl und Ausschnitt bleiben erhalten.
+- **3D / Grundriss / Termine** oben umschalten; Auswahl und Ausschnitt bleiben erhalten.
+- **Termine** (Terminplan): je Prüfrunde ein Balken vom Einreichen bis zur Frist (grün gefüllt = Anteil freigegeben),
+  darunter je Pflichtrolle ihr Prüfzeitraum (blau = Anteil entschieden), Meilensteine als Rauten, rote Heute-Linie.
+  Überfällige Balken rot umrandet. Fristen der Runde und **eigene Fristen je Rolle** direkt im Datumsfeld setzen,
+  **+ Meilenstein** bzw. Klick auf eine Raute zum Ändern – das darf jede Rolle. Klick auf Runde oder Rolle filtert
+  die Liste rechts (z. B. „noch offen für Tragwerk“). Maßstab Tage/Wochen/Monate, **Excel**-Export.
+  „Überfällig“ gilt je Pflichtrolle: deren Frist (sonst die der Runde) ist vorbei und sie hat noch nicht entschieden.
 - **Geschoss** wählen: im 3D werden höhere Geschosse ausgeblendet, im Grundriss wird 1,00 m über OKFF geschnitten.
 - **Klick auf einen Durchbruch** (Liste oder Modell): Schnittbox mit **2 m** Abstand darum (abschaltbar unter „Schnitte“).
 - **Seitenleiste links mit drei Reitern** (der zuletzt gewählte bleibt gemerkt):

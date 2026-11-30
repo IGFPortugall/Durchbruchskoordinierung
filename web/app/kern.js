@@ -16,7 +16,7 @@ export const FREIGEGEBEN = "freigegeben";
 
 export const ARTEN = ["pruefrunde_gestartet", "eingereicht", "geaendert", "geloescht",
   "status", "nachricht", "modell_veroeffentlicht", "modell_ausrichtung", "modell_entfernt",
-  "stand_eingereicht", "stand_zurueckgezogen", "sammel"];
+  "stand_eingereicht", "stand_zurueckgezogen", "sammel", "termin"];
 const PFLICHTFELDER = ["schema", "id", "zeit", "seq", "firma", "name", "rolle", "art", "objekt", "daten"];
 
 export const STANDARD_STATUS = [
@@ -247,6 +247,7 @@ export class Zustand {
     this.runden = {};
     this.modelle = {};
     this.staende = {};
+    this.meilensteine = {};   // ID -> {id, name, datum, firma, zeit}
     this.ignoriert = [];
   }
 
@@ -370,8 +371,10 @@ function standEingereicht(z, alle, e) {
 export function berechne(ereignisse, projekt) {
   const z = new Zustand(projekt);
   const alle = new Map();
+  const termine = [];
   for (const e of sortiere(ereignisse)) {
     const art = e.art;
+    if (art === "termin") { termine.push(e); continue; }   // erst am Ende – die Runde kann später einsortiert sein
     if (art === "pruefrunde_gestartet") {
       const d = { ...e.daten, firma: e.firma, gestartet: e.zeit };
       if (d.runde) z.runden[d.runde] = d;
@@ -461,5 +464,23 @@ export function berechne(ereignisse, projekt) {
   for (const [oid, o] of alle) {
     if (o.daten !== null && !o.geloescht) z.objekte.set(oid, o);
   }
+  for (const e of termine) termin(z, e);
   return z;
+}
+
+/** Fristen und Meilensteine – wie zustand._termin (Python): der letzte Eintrag gilt, datum null entfernt. */
+function termin(z, e) {
+  const d = e.daten, datum = d.datum ?? null;
+  if (d.typ === "meilenstein") {
+    if (datum) z.meilensteine[d.id] = { id: d.id, name: d.name || "", datum, firma: e.firma, zeit: e.zeit };
+    else delete z.meilensteine[d.id];
+    return;
+  }
+  const r = z.runden[d.runde];
+  if (!r) { z.ignoriert.push(e); return; }
+  if (d.typ === "rundenfrist") r.frist = datum;
+  else if (d.typ === "rollenfrist") {
+    r.rollenfristen = r.rollenfristen || {};
+    if (datum) r.rollenfristen[d.rolle] = datum; else delete r.rollenfristen[d.rolle];
+  }
 }

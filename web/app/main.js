@@ -1254,9 +1254,13 @@ function gefiltert(alle) {
   const status = $("filter-status").value;
   const ich = $("filter-ich").checked;
   const geschoss = $("geschoss").value;
-  const aus = staendeAus();
+  const aus = staendeAus(), tf = app.terminFilter;
   return alle.filter((e) => {
     if (aus.has(e.o.stand || OHNE_STAND)) return false;
+    if (tf) {
+      if (!e.o.runden.includes(tf.runde) || e.o.entfaellt) return false;
+      if (tf.rolle) { const x = e.gs.rollen[tf.rolle]; if (!x || x.stufe !== PFLICHT || x.status) return false; }
+    }
     if (ich && !e.wartet) return false;
     if (status && e.gs.wirkung !== status) return false;
     if (geschoss && e.o.daten.ebene !== geschoss) return false;
@@ -1269,18 +1273,30 @@ function gefiltert(alle) {
   });
 }
 
-/** Frist der Runde, in der ein Durchbruch gerade geprüft wird (letzte Einreichung seines Stands). */
-function fristVon(o) {
-  const z = app.zustand;
-  const r = z.staende[`${o.besitzer}|${o.stand || ""}`]?.runde || o.runden.at(-1);
-  return (r && z.runden[r]?.frist) || null;
+/** Runde, in der ein Durchbruch gerade geprüft wird (letzte Einreichung seines Stands). */
+function rundeVon(o) {
+  return app.zustand.staende[`${o.besitzer}|${o.stand || ""}`]?.runde || o.runden.at(-1) || null;
 }
 
-/** Überfällig: Frist vorbei, noch in Prüfung, nicht entfallen. */
-function ueberfaellig(o, gs) {
-  const f = fristVon(o);
-  return !!f && !o.entfaellt && gs.wirkung === OFFEN && f < new Date().toISOString().slice(0, 10);
+/** Frist dieser Runde – mit Rolle: deren eigene Frist, sonst die der Runde. */
+function fristVon(o, rolle = null) {
+  const r = app.zustand.runden[rundeVon(o)];
+  if (!r) return null;
+  return (rolle && r.rollenfristen?.[rolle]) || r.frist || null;
 }
+
+const heuteIso = () => new Date().toISOString().slice(0, 10);
+
+/** Pflichtrollen ohne Entscheidung, deren Frist vorbei ist. */
+function ueberfaelligeRollen(o, gs) {
+  if (o.entfaellt || gs.wirkung !== OFFEN) return [];
+  const heute = heuteIso();
+  return Object.entries(gs.rollen).filter(([r, x]) => x.stufe === PFLICHT && !x.status)
+    .filter(([r]) => { const f = fristVon(o, r); return f && f < heute; }).map(([r]) => r);
+}
+
+/** Überfällig: eine Pflichtrolle hat ihre Frist verpasst. */
+function ueberfaellig(o, gs) { return ueberfaelligeRollen(o, gs).length > 0; }
 
 function statusName(gs) {
   if (gs.status === "in_pruefung") return gs.geaendert ? "Geändert – in Prüfung" : "In Prüfung";
@@ -1584,9 +1600,126 @@ async function bcfImportDialog(datei) {
   };
 }
 
+// ---------------------------------------------------------------- Terminplan
+
+/** Daten für den Terminplan: je Runde Fortschritt, je Pflichtrolle Prüfzeitraum und Stand. */
+function terminDaten() {
+  const z = app.zustand, p = app.projekt, heute = heuteIso();
+  const objekte = [...z.objekte.values()];
+  const runden = Object.entries(z.runden).map(([id, r]) => {
+    const drin = objekte.filter((o) => o.runden.includes(id));
+    const aktiv = drin.filter((o) => !o.entfaellt);
+    const gss = new Map(aktiv.map((o) => [o.id, z.gesamtstatus(o.id)]));
+    const rollenIds = new Set(Object.keys(r.rollenfristen || {}));
+    for (const gs of gss.values()) for (const [rolle, x] of Object.entries(gs.rollen)) if (x.stufe === PFLICHT) rollenIds.add(rolle);
+    const rollen = [...rollenIds].sort((a, b) => p.rollenName(a).localeCompare(p.rollenName(b), "de")).map((rolle) => {
+      const pflicht = aktiv.filter((o) => gss.get(o.id).rollen[rolle]?.stufe === PFLICHT);
+      const entschieden = pflicht.filter((o) => gss.get(o.id).rollen[rolle].status).length;
+      const abgelehnt = pflicht.filter((o) => gss.get(o.id).rollen[rolle].wirkung === BLOCKIERT).length;
+      const frist = r.rollenfristen?.[rolle] || r.frist || null;
+      return { rolle, name: p.rollenName(rolle), frist, eigeneFrist: !!r.rollenfristen?.[rolle], gesamt: pflicht.length,
+        entschieden, abgelehnt, ueberfaellig: !!frist && frist < heute && entschieden < pflicht.length };
+    });
+    const frei = aktiv.filter((o) => gss.get(o.id).wirkung === FREIGABE).length;
+    const abgelehnt = aktiv.filter((o) => gss.get(o.id).wirkung === BLOCKIERT).length;
+    return {
+      id, name: r.name || id, stand: r.stand ?? "", firma: r.firma, person: r.person || "",
+      start: String(r.eingereicht || r.gestartet || heute).slice(0, 10), frist: r.frist || null,
+      anzahl: drin.length, frei, abgelehnt, entfallen: drin.length - aktiv.length, rollen,
+      erledigt: aktiv.length > 0 && frei === aktiv.length, ueberfaellig: rollen.some((x) => x.ueberfaellig),
+    };
+  }).sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name, "de"));
+  const meilensteine = Object.values(z.meilensteine).sort((a, b) => a.datum.localeCompare(b.datum));
+  return { heute, runden, meilensteine };
+}
+
+async function terminplanZeichnen() {
+  if ($("terminplan").hidden) return;
+  if ($("tp-inhalt").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // Datum wird gerade gewählt
+  const { terminplanZeichnen: zeichne, MASSSTAB } = await import("./terminplan.js");
+  const m = ansichtEinstellungen().tpMassstab || "wochen";
+  for (const b of $("tp-massstab").querySelectorAll("[data-m]")) b.classList.toggle("an", b.dataset.m === m);
+  zeichne($("tp-inhalt"), terminDaten(), {
+    runde: (runde) => terminFilterSetzen({ runde }),
+    rolle: (runde, rolle) => terminFilterSetzen({ runde, rolle }),
+    frist: (runde, rolle, datum) => schreibeTermin(rolle ? { typ: "rollenfrist", runde, rolle, datum } : { typ: "rundenfrist", runde, datum }),
+    meilenstein: (id) => meilensteinDialog(id),
+  }, MASSSTAB[m]);
+}
+
+async function schreibeTermin(daten) {
+  try {
+    await app.ablage.schreibe(app.absender, "termin", null, daten);
+    app.zustand = berechne(app.ablage.alle(), app.projekt);
+    allesZeichnen();
+  } catch (e) {
+    console.error(e);
+    zeigeHinweis("Termin nicht gespeichert: " + e.message);
+  }
+}
+
+function meilensteinDialog(id) {
+  const m = id ? app.zustand.meilensteine[id] : null;
+  const d = dialog(`<h2>${m ? "Meilenstein ändern" : "Neuer Meilenstein"}</h2>
+    <label>Name<input id="ms-name" value="${esc(m?.name || "")}" placeholder="z. B. Rohbau EG fertig"></label>
+    <label>Datum<input id="ms-datum" type="date" value="${m?.datum || heuteIso()}"></label>
+    ${m ? `<p class="p-klein">Gesetzt von ${esc(m.firma)}. Jede Rolle darf Meilensteine ändern.</p>` : ""}
+    <div id="ms-fehler" class="fehlermeldung"></div>
+    <div class="reihe">${m ? `<button id="ms-weg" style="margin-right:auto">Entfernen</button>` : ""}<button id="ms-abbrechen">Abbrechen</button><button id="ms-ok">Speichern</button></div>`);
+  d.querySelector("#ms-abbrechen").onclick = schliesseDialog;
+  if (m) d.querySelector("#ms-weg").onclick = async () => { schliesseDialog(); await schreibeTermin({ typ: "meilenstein", id, datum: null }); };
+  d.querySelector("#ms-ok").onclick = async () => {
+    const name = d.querySelector("#ms-name").value.trim(), datum = d.querySelector("#ms-datum").value;
+    if (!name || !datum) { d.querySelector("#ms-fehler").textContent = "Bitte Name und Datum angeben."; return; }
+    schliesseDialog();
+    await schreibeTermin({ typ: "meilenstein", id: id || crypto.randomUUID().slice(0, 8), name, datum });
+  };
+}
+
+/** Klick im Terminplan: Liste rechts auf diese Runde (und Rolle) beschränken. */
+function terminFilterSetzen(f) {
+  app.terminFilter = f;
+  if (f) $("filter-ich").checked = false;
+  allesZeichnen();
+}
+
+function terminFilterZeigen() {
+  const f = app.terminFilter, el = $("termin-filter");
+  const r = f && app.zustand.runden[f.runde];
+  if (f && !r) app.terminFilter = null;
+  el.hidden = !app.terminFilter;
+  if (!app.terminFilter) return;
+  el.innerHTML = `<span>${esc(r.name || f.runde)}${f.rolle ? ` · noch offen für ${esc(app.projekt.rollenName(f.rolle))}` : ""}</span>
+    <button title="Terminfilter aufheben">✕</button>`;
+  el.querySelector("button").onclick = () => terminFilterSetzen(null);
+}
+
+async function terminplanExcel() {
+  const { tabelleExcel } = await import("./berichte.js");
+  const d = terminDaten(), de = (x) => (x ? new Date(x).toLocaleDateString("de-DE") : "");
+  const zeilen = [];
+  for (const m of d.meilensteine) zeilen.push(["Meilenstein", m.name, "", "", "", de(m.datum), null, null, null, null, ""]);
+  for (const r of d.runden) {
+    const n = r.anzahl - r.entfallen;
+    zeilen.push(["Runde", r.name, r.stand, "", de(r.start), de(r.frist), n, r.frei, r.abgelehnt, n ? Math.round((r.frei / n) * 100) : null,
+      { v: r.erledigt ? "erledigt" : r.ueberfaellig ? "überfällig" : "offen", wirkung: r.erledigt ? "freigabe" : r.ueberfaellig ? "blockiert" : "offen" }]);
+    for (const x of r.rollen) {
+      const fertig = x.gesamt && x.entschieden === x.gesamt;
+      zeilen.push(["Rolle", r.name, r.stand, x.name + (x.eigeneFrist ? "" : " (Frist der Runde)"), de(r.start), de(x.frist), x.gesamt, x.entschieden, x.abgelehnt,
+        x.gesamt ? Math.round((x.entschieden / x.gesamt) * 100) : null,
+        { v: fertig ? "erledigt" : x.ueberfaellig ? "überfällig" : "offen", wirkung: fertig ? "freigabe" : x.ueberfaellig ? "blockiert" : "offen" }]);
+    }
+  }
+  const kopf = ["Art", "Runde / Meilenstein", "Stand", "Rolle", "Start", "Frist", "Durchbrüche", "entschieden / frei", "abgelehnt", "Fortschritt %", "Stand der Prüfung"];
+  herunterladen(`Terminplan_${heuteIso()}.xlsx`, tabelleExcel("Terminplan", kopf, zeilen, [12, 26, 18, 24, 11, 11, 11, 15, 10, 12, 16]),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+
 // ---------------------------------------------------------------- Zeichnen
 
 function allesZeichnen() {
+  terminFilterZeigen();
+  terminplanZeichnen();
   inhalteZeichnen();
   const aus = staendeAus();
   const alle = eintraege().filter((e) => !aus.has(e.o.stand || OHNE_STAND));
@@ -1617,7 +1750,8 @@ function allesZeichnen() {
       ${e.o.entfaellt ? `<span class="pill grau" title="Fehlt in der letzten Einreichung – nicht mehr prüfbar">entfällt</span>`
         : `<span class="pill ${e.gs.wirkung}">${esc(statusName(e.gs))}</span>`}
       ${EINREICHUNG[e.o.einreichung] ? `<span class="marke" title="Bei der letzten Einreichung des Stands">${EINREICHUNG[e.o.einreichung]}</span>` : ""}
-      ${ueberfaellig(e.o, e.gs) ? `<span class="marke rot" title="Frist ${esc(fristVon(e.o))} überschritten">überfällig</span>` : ""}
+      ${ueberfaellig(e.o, e.gs) ? `<span class="marke rot" title="Frist überschritten: ${esc(ueberfaelligeRollen(e.o, e.gs)
+        .map((r) => `${app.projekt.rollenName(r)} (${new Date(fristVon(e.o, r)).toLocaleDateString("de-DE")})`).join(", "))}">überfällig</span>` : ""}
       <span class="info">${esc([e.o.daten.ebene, wirtText(e.o.daten), e.o.daten.groesse].filter(Boolean).join(" · "))}
         · ${e.gs.pflicht_erfuellt}/${e.gs.pflicht_gesamt}</span>
     </div>`).join("")
@@ -1948,6 +2082,9 @@ function bedienelemente() {
   const modus = async (m) => {
     $("modus-3d").classList.toggle("an", m === "3d");
     $("modus-plan").classList.toggle("an", m === "plan");
+    $("modus-termine").classList.toggle("an", m === "termine");
+    $("terminplan").hidden = m !== "termine";
+    if (m === "termine") { terminplanZeichnen(); return; }
     await app.viewer.setzeModus(m);
     if (m === "plan" && $("geschoss").value !== (app.viewer.geschoss || "")) {
       $("geschoss").value = app.viewer.geschoss || "";
@@ -1957,6 +2094,12 @@ function bedienelemente() {
   };
   $("modus-3d").onclick = () => modus("3d");
   $("modus-plan").onclick = () => modus("plan");
+  $("modus-termine").onclick = () => modus("termine");
+  for (const b of $("tp-massstab").querySelectorAll("[data-m]")) {
+    b.onclick = () => { ansichtEinstellungen({ tpMassstab: b.dataset.m }); delete $("tp-inhalt").dataset.gescrollt; terminplanZeichnen(); };
+  }
+  $("tp-heute").onclick = () => { delete $("tp-inhalt").dataset.gescrollt; terminplanZeichnen(); };
+  $("tp-excel").onclick = () => terminplanExcel().catch((e) => zeigeHinweis("Excel fehlgeschlagen: " + e.message));
   $("geschoss").onchange = async () => { await app.viewer.setzeGeschoss($("geschoss").value); allesZeichnen(); hinweisModus(); };
   const neuerSchnitt = () => {
     schnittMerken();

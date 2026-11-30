@@ -26,6 +26,8 @@ Arten und ihre ``daten``:
   stand_eingereicht     {"stand": Name, "runde": id | null, "mitglieder": [oid, ...],
                          "objekte": {oid: Objektdaten}}   – nur Neue/Geänderte mit Daten
   stand_zurueckgezogen  {"stand": Name}
+  termin                {"typ": "rundenfrist"|"rollenfrist"|"meilenstein", "runde", "rolle", "id", "name",
+                         "datum": "YYYY-MM-DD" | null}
   modell_veroeffentlicht {"modell": "ARC", "datei": "modelle/ARC/<hash>.frag",
                           "hash": str, "quelle": "ARC.ifc", "stand": str,
                           "ebenen": [{"name", "hoehe_mm"}], "plaene": [...]}
@@ -62,13 +64,18 @@ STAND_ZURUECKGEZOGEN = "stand_zurueckgezogen"   # {"stand"} – alle Objekte des
 # Sammelprüfung: dieselbe Entscheidung (oder Nachricht) für viele Durchbrüche in einer Datei
 SAMMEL = "sammel"                           # {"objekte": {oid: geometrie_hash}, "wert": Status|null, "kommentar": str|null}
 
+# Terminplan: Fristen und Meilensteine – jede Rolle darf setzen, der letzte Eintrag gilt, datum null = entfernen
+TERMIN = "termin"   # {"typ": "rundenfrist", "runde", "datum"} | {"typ": "rollenfrist", "runde", "rolle", "datum"}
+                    # | {"typ": "meilenstein", "id", "name", "datum"}
+TERMIN_TYPEN = ("rundenfrist", "rollenfrist", "meilenstein")
+
 ARTEN = (PRUEFRUNDE_GESTARTET, EINGEREICHT, GEAENDERT, GELOESCHT, STATUS, NACHRICHT,
          MODELL_VEROEFFENTLICHT, MODELL_AUSRICHTUNG, MODELL_ENTFERNT, STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN,
-         SAMMEL)
+         SAMMEL, TERMIN)
 
 # Arten ohne Bezug zu einem Prüfobjekt
 OHNE_OBJEKT = (PRUEFRUNDE_GESTARTET, MODELL_VEROEFFENTLICHT, MODELL_AUSRICHTUNG, MODELL_ENTFERNT,
-               STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN, SAMMEL)
+               STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN, SAMMEL, TERMIN)
 
 PFLICHTFELDER = ("schema", "id", "zeit", "seq", "firma", "name", "rolle", "art", "objekt", "daten")
 
@@ -117,6 +124,18 @@ def baue(absender, art, objekt, daten, seq, zeitpunkt=None):
     if art == STATUS:
         if not (daten or {}).get("wert") or not (daten or {}).get("geometrie_hash"):
             raise ValueError("Status braucht 'wert' und 'geometrie_hash'.")
+    if art == TERMIN:
+        d = daten or {}
+        if d.get("typ") not in TERMIN_TYPEN:
+            raise ValueError("Termin braucht 'typ' (%s)." % ", ".join(TERMIN_TYPEN))
+        if d.get("datum") is not None and not re.match(r"^\d{4}-\d{2}-\d{2}$", d["datum"]):
+            raise ValueError("Termin: 'datum' als JJJJ-MM-TT oder null.")
+        pflicht = {"rundenfrist": ("runde",), "rollenfrist": ("runde", "rolle"), "meilenstein": ("id",)}[d["typ"]]
+        for feld in pflicht:
+            if not d.get(feld):
+                raise ValueError("Termin '%s' braucht '%s'." % (d["typ"], feld))
+        if d["typ"] == "meilenstein" and d.get("datum") and not (d.get("name") or "").strip():
+            raise ValueError("Meilenstein braucht einen Namen.")
     if art == SAMMEL:
         objekte = (daten or {}).get("objekte") or {}
         if not objekte or not all(objekte.values()):

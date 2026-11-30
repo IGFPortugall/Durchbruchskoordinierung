@@ -63,6 +63,7 @@ einen neuen Namen (Hash der Quelldatei).
 | `stand_eingereicht` | `{"stand", "runde", "mitglieder": [Objekt-IDs], "objekte": {Objekt-ID: Objektdaten}}` – Momentaufnahme eines Stands, siehe unten | einreichende Firma |
 | `sammel` | `{"objekte": {Objekt-ID: geometrie_hash}, "wert": Status-ID \| null, "kommentar"}` – Sammelprüfung: wirkt wie je Durchbruch ein eigenes `status` (mit `wert`) bzw. `nachricht` (ohne `wert`, dann ist `kommentar` Pflicht); eine Datei für viele Entscheidungen | jede Rolle |
 | `stand_zurueckgezogen` | `{"stand"}` – alle Objekte der Firma in diesem Stand fallen heraus, ihre Entscheidungen verfallen | einreichende Firma |
+| `termin` | `{"typ": "rundenfrist", "runde", "datum"}` · `{"typ": "rollenfrist", "runde", "rolle", "datum"}` · `{"typ": "meilenstein", "id", "name", "datum"}` – Terminplan; `datum` `JJJJ-MM-TT` oder `null` (= entfernen); der letzte Eintrag gilt; Rundenfrist ersetzt die `frist` der Runde | jede Rolle |
 | `modell_entfernt` | `{"modell"}` – Modell verschwindet für alle; eine neue Veröffentlichung beginnt von vorn (neuer Besitzer möglich) | nur Besitzer des Modells |
 
 **Stand als Momentaufnahme** (`stand_eingereicht`, ein Ereignis je Einreichung, `objekt` = `null`):

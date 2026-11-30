@@ -214,6 +214,23 @@ class AblaufTest(OrdnerTest):
         with self.assertRaises(ValueError):
             self.arc.schreibe("sammel", None, {"objekte": {"H:1": a["geometrie_hash"]}, "wert": None, "kommentar": ""})
 
+    def test_termine(self):
+        self.tga.schreibe("pruefrunde_gestartet", None, {"runde": "R1", "name": "Runde 1", "frist": "2026-12-10"})
+        self.arc.schreibe("termin", None, {"typ": "rundenfrist", "runde": "R1", "datum": "2026-12-17"})
+        self.twp.schreibe("termin", None, {"typ": "rollenfrist", "runde": "R1", "rolle": "TWP", "datum": "2026-12-12"})
+        self.arc.schreibe("termin", None, {"typ": "meilenstein", "id": "m1", "name": "Rohbau", "datum": "2027-01-15"})
+        z = self.zustand()
+        self.assertEqual(z.runden["R1"]["frist"], "2026-12-17")              # jede Rolle darf Fristen setzen
+        self.assertEqual(z.runden["R1"]["rollenfristen"], {"TWP": "2026-12-12"})
+        self.assertEqual(z.meilensteine["m1"]["datum"], "2027-01-15")
+        self.tga.schreibe("termin", None, {"typ": "meilenstein", "id": "m1", "datum": None})
+        self.assertEqual(self.zustand().meilensteine, {})                      # null entfernt
+        for falsch in ({"typ": "x"}, {"typ": "rundenfrist", "datum": "2026-12-01"},
+                       {"typ": "rollenfrist", "runde": "R1", "datum": "1.12.2026", "rolle": "ARC"},
+                       {"typ": "meilenstein", "id": "m2", "datum": "2027-01-01"}):
+            with self.assertRaises(ValueError):
+                self.arc.schreibe("termin", None, falsch)
+
     def test_verlauf_ist_chronologisch(self):
         self.einreichen()
         self.twp.schreibe("nachricht", OID, {"text": "Frage zur Lage"})

@@ -193,6 +193,55 @@ label.p-klein { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .reiter button.an { background: var(--flaeche); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .r-seite { display: flex; flex-direction: column; gap: 6px; }
 .r-seite[hidden] { display: none; }
+/* Terminplan (über dem 3D-Fenster) */
+.terminplan { position: absolute; inset: 0; z-index: 8; background: var(--flaeche); display: flex; flex-direction: column; }
+.terminplan[hidden] { display: none; }
+.tp-leiste { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--linie); flex-wrap: wrap; }
+.tp-rechts { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.tp-inhalt { flex: 1; overflow: auto; position: relative; }
+.tp-raster { width: calc(270px + var(--spur)); position: relative; font-size: 12px; }
+.tp-zeile { display: flex; min-height: 34px; border-bottom: 1px solid var(--linie); }
+.tp-name { position: sticky; left: 0; z-index: 3; width: 270px; flex: none; background: var(--flaeche); border-right: 1px solid var(--linie);
+  padding: 4px 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; cursor: pointer; }
+.tp-name .p-klein { flex-basis: 100%; margin-top: -2px; }
+.tp-spur { position: relative; width: var(--spur); flex: none; }
+.tp-kopf { position: sticky; top: 0; z-index: 5; background: var(--flaeche); min-height: 44px; }
+.tp-kopf .tp-name { cursor: default; }
+.tp-monat { position: absolute; top: 2px; font-weight: 600; white-space: nowrap; padding-left: 4px; border-left: 1px solid var(--linie-stark); height: 40px; }
+.tp-woche { position: absolute; top: 18px; font-size: 10.5px; color: var(--text-3); padding-left: 3px; border-left: 1px solid var(--linie); height: 24px; white-space: nowrap; }
+.tp-tag { position: absolute; top: 30px; font-size: 10px; color: var(--text-3); text-align: center; }
+.tp-tag.we { color: var(--text-3); opacity: .6; }
+.tp-koerper { position: relative; }
+.tp-ueber { position: absolute; top: 0; bottom: 0; left: 270px; width: var(--spur); pointer-events: none; z-index: 1; }
+.tp-we { position: absolute; top: 0; bottom: 0; background: var(--flaeche-2); opacity: .55; }
+.tp-heute { position: absolute; top: 0; bottom: 0; border-left: 2px solid #be0a26; }
+.tp-heute span { position: absolute; top: 2px; left: 3px; font-size: 10px; color: #be0a26; font-weight: 600; }
+.tp-ms-linie { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed #6b4fbb; opacity: .6; }
+.tp-zeile > .tp-spur { z-index: 2; }
+.tp-runde { background: rgba(0,0,0,.015); }
+.tp-runde .tp-name b { font-size: 12.5px; }
+.tp-rolle .tp-name { padding-left: 22px; color: var(--text-2); }
+.tp-frist { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); }
+.tp-frist input { height: 24px; font-size: 11px; padding: 0 4px; border: 1px solid var(--linie-stark); border-radius: 6px; background: var(--flaeche); color: var(--text); }
+.tp-frist input.wie-runde { color: var(--text-3); }
+.tp-balken { position: absolute; top: 7px; height: 20px; border-radius: 5px; background: var(--flaeche-2); border: 1px solid var(--linie-stark);
+  overflow: hidden; cursor: pointer; display: flex; align-items: center; }
+.tp-balken.rolle { top: 9px; height: 16px; }
+.tp-balken.ohne-frist { border-style: dashed; background: transparent; }
+.tp-fuell { position: absolute; inset: 0 auto 0 0; background: #b9d99a; }
+.tp-balken.rolle .tp-fuell { background: #a9c7ea; }
+.tp-balken span { position: relative; padding: 0 6px; font-size: 11px; white-space: nowrap; color: var(--text); }
+.tp-balken.ueberfaellig { border: 1.5px solid #e24b4a; }
+.tp-balken.ueberfaellig span { color: #a32d2d; font-weight: 600; }
+.tp-balken.erledigt { border-color: #639922; }
+.tp-raute { position: absolute; top: 9px; transform: translateX(-8px); display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.tp-raute i { width: 12px; height: 12px; background: #6b4fbb; transform: rotate(45deg); display: block; }
+.tp-raute span { font-size: 11px; font-weight: 600; color: #4a3590; background: var(--flaeche); padding: 0 2px; }
+.tp-klein { font-size: 11px; padding: 1px 6px; height: auto; margin-left: auto; }
+.termin-filter { display: flex; align-items: center; gap: 6px; background: #eef4fb; color: #185fa5; border-radius: var(--radius); padding: 4px 8px; font-size: 12px; }
+.termin-filter[hidden] { display: none; }
+.termin-filter button { margin-left: auto; padding: 0 6px; height: 22px; }
+
 /* Prüflauf-Blöcke */
 .lauf { border: 1px solid var(--linie); border-radius: 10px; padding: 7px 8px; display: flex; flex-direction: column; gap: 4px; background: var(--flaeche); }
 .lauf.aus { opacity: .6; }
