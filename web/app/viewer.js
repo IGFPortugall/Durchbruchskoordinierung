@@ -778,6 +778,86 @@ export class Viewer {
     }
   }
 
+  // ------------------------------------------------------------- Bilder für Berichte
+
+  async _frames(n = 3) { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); }
+
+  /** Zustand merken, bevor Bilder aufgenommen werden (Kamera, Modus, Geschoss, Schnitte, Auswahl). */
+  aufnahmeBeginnen() {
+    const ctl = this.world.camera.controls;
+    return {
+      modus: this.modus, geschoss: this.geschoss, auswahl: this.auswahl,
+      p: ctl.getPosition(new THREE.Vector3()), t: ctl.getTarget(new THREE.Vector3()),
+      zoom: this.world.camera.three.zoom,
+      box: { an: this.box.an, min: this.box.min.clone(), max: this.box.max.clone() },
+      ebene: this.ebeneLesen(), rahmen: this.boxRahmen,
+    };
+  }
+
+  async aufnahmeEnden(z) {
+    const ctl = this.world.camera.controls;
+    this.boxRahmen = z.rahmen;
+    if (this.modus !== z.modus) await this.setzeModus(z.modus);
+    this.geschoss = z.geschoss;
+    this._geschossSchnitt();
+    this.ebeneSetzen(z.ebene);
+    if (z.box.an) this.schnittboxSetzen(z.box.min, z.box.max); else this.schnittboxAus();
+    await ctl.setLookAt(z.p.x, z.p.y, z.p.z, z.t.x, z.t.y, z.t.z, false);
+    if (z.modus === "plan") await ctl.zoomTo(z.zoom, false);
+    this.waehle(z.auswahl);
+    this.fragments.core.update(true);
+  }
+
+  /**
+   * JPEG eines Durchbruchs: art "3d" (Box 2 m drumherum, schräg von oben) oder "plan" (Grundriss seines Geschosses,
+   * Ausschnitt ±halb m). Vorher aufnahmeBeginnen(), danach aufnahmeEnden().
+   */
+  async aufnahme(id, art = "3d", halb = 4) {
+    const m = this.meshes.get(id);
+    if (!m) return null;
+    const ctl = this.world.camera.controls, p = m.position;
+    const warSichtbar = m.visible;
+    m.visible = true;   // auch wenn der Listenfilter ihn gerade ausblendet
+    this.waehle(id);
+    this.ebeneSetzen(null);
+    this.boxRahmen = false;
+    if (art === "plan") {
+      this.schnittboxAus();
+      const name = m.userData.ebene;
+      const unten = [...this.ebenen].reverse().find((e) => e.y <= p.y + 0.05);
+      this.geschoss = this.ebenen.some((e) => e.name === name) ? name : (unten || this.ebenen[0])?.name || null;
+      if (this.modus !== "plan") await this.setzeModus("plan"); else this._geschossSchnitt();
+      const e = this.ebenen.find((x) => x.name === this.geschoss);
+      const y = e ? e.y : p.y;
+      await ctl.setLookAt(p.x, y + 80, p.z + 0.001, p.x, y, p.z, false);
+      const cam = this.world.camera.three;
+      await ctl.zoomTo((cam.top - cam.bottom) / (2 * halb), false);
+    } else {
+      if (this.modus !== "3d") await this.setzeModus("3d");
+      this.geschoss = null;
+      this._geschossSchnitt();
+      this.schnittboxUm(id, 2);
+      await ctl.setLookAt(p.x + 6, p.y + 4.5, p.z + 8, p.x, p.y, p.z, false);
+    }
+    this.boxHilfe.visible = false;
+    this.fragments.core.update(true);
+    await this._frames(4);
+    await new Promise((r) => setTimeout(r, 300));   // Fragments laden Details nach
+    this.fragments.core.update(true);
+    await this._frames(3);
+    const r = this.world.renderer.three;
+    r.render(this.world.scene.three, this.world.camera.three);
+    // Hintergrund ist durchsichtig – auf Weiß legen, sonst wird er im JPEG schwarz
+    const quelle = r.domElement, c = document.createElement("canvas");
+    c.width = quelle.width; c.height = quelle.height;
+    const g = c.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(quelle, 0, 0);
+    const ergebnis = { bild: c.toDataURL("image/jpeg", 0.85), breite: c.width, hoehe: c.height };
+    m.visible = warSichtbar;
+    return ergebnis;
+  }
+
   // ------------------------------------------------------------- Geschoss und Modus
 
   async setzeGeschoss(name) {

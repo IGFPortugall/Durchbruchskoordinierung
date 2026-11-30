@@ -1,6 +1,6 @@
 // Web-App: verbindet Ablage (Projektordner), Statuslogik und Viewer mit der Oberfläche.
 import { Ablage, HttpZugang, OrdnerZugang } from "./ablage.js";
-import { BLOCKIERT, FREIGABE, OFFEN, PFLICHT, Projekt, berechne, innerhalbToleranz } from "./kern.js";
+import { BLOCKIERT, FREIGABE, INFO as INFO_STUFE, OFFEN, PFLICHT, Projekt, berechne, innerhalbToleranz } from "./kern.js";
 import { Viewer, klassenName, NAVIGATION, NAV_STANDARD } from "./viewer.js";
 import { THREE } from "./bibliotheken.js";
 
@@ -324,7 +324,8 @@ function eigenesKuerzel() {
     || app.absender.firma.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "IFC";
 }
 
-async function durchbruchDialog(datei) {
+/** festerStand: Prüflauf, in den die Datei geht (aus dem Block heraus); sonst frei wählbar. */
+async function durchbruchDialog(datei, festerStand = null) {
   const d = dialog(`<h2>Durchbrüche aus IFC</h2><p id="db-lauf" class="p-klein">Datei wird gelesen …</p>`);
   let gelesen;
   try {
@@ -357,8 +358,10 @@ async function durchbruchDialog(datei) {
     <div class="db-gruppen">${gruppen.map((g, i) => `<label class="haken"><input type="checkbox" data-g="${i}" ${g.vorgewaehlt ? "checked" : ""}>
       <span>${esc(g.schluessel)}</span><span class="zahl">${g.anzahl}</span></label>`).join("")}</div>
     <label>Kürzel (Anfang der Durchbruch-IDs, gleich lassen für Folgerunden)<input id="db-kuerzel" value="${esc(eigenesKuerzel())}"></label>
-    <label>Stand – gleicher Name ersetzt den bisherigen Stand<input id="db-stand" list="db-staende" value="${esc(meineStaende[0] || datei.name.replace(/\.ifc$/i, ""))}">
-      <datalist id="db-staende">${meineStaende.map((s) => `<option value="${esc(s)}">`).join("")}</datalist></label>
+    ${festerStand !== null
+      ? `<label>Prüflauf<input id="db-stand" value="${esc(festerStand)}" readonly title="Neue Runde in diesem Prüflauf"></label>`
+      : `<label>Prüflauf – gleicher Name ersetzt den bisherigen Stand<input id="db-stand" list="db-staende" value="${esc(datei.name.replace(/\.ifc$/i, ""))}">
+      <datalist id="db-staende">${meineStaende.map((s) => `<option value="${esc(s)}">`).join("")}</datalist></label>`}
     <div class="zwei"><label>Name der Runde<input id="db-runde" value="${esc(rundenname)}"></label>
       <label>Frist (optional)<input id="db-frist" type="date"></label></div>
     <label class="haken"><input type="checkbox" id="db-modell"> Datei zusätzlich als Modell zeigen</label>
@@ -745,8 +748,6 @@ function staendeAus() { return new Set(lokal("staende-aus-" + (app.projekt.name 
 
 function inhalteZeichnen() {
   if (!app.viewer) return;
-  rundenZeichnen();
-  farbenZeichnen();
   const v = app.viewer, ansicht = ansichtEinstellungen();
   // Modelle
   const alleModelle = Object.entries(app.zustand.modelle).sort(([a, x], [b, y]) =>
@@ -786,34 +787,8 @@ function inhalteZeichnen() {
     </div>`;
   }).join("") : `<div class="leer">Noch kein Modell. Unten laden oder in Revit: Durchbruchskoordination › Ansichten.</div>`;
 
-  // Durchbruch-Stände
-  const aus = staendeAus(), staende = new Map();
-  for (const e of eintraege()) {
-    const s = e.o.stand || OHNE_STAND;
-    if (!staende.has(s)) staende.set(s, { anzahl: 0, firmen: new Set(), neu: 0, [OFFEN]: 0, [BLOCKIERT]: 0, [FREIGABE]: 0 });
-    const z = staende.get(s);
-    z.anzahl++;
-    z.firmen.add(e.o.besitzer);
-    if (e.o.einreichung === "neu" || e.o.einreichung === "geaendert") z.neu++;
-    z[e.gs.wirkung] = (z[e.gs.wirkung] || 0) + 1;
-  }
-  const namen = [...staende.keys()].sort((a, b) => (a === OHNE_STAND) - (b === OHNE_STAND) || a.localeCompare(b, "de"));
-  $("i-staende").innerHTML = namen.length ? namen.map((s) => {
-    const z = staende.get(s), an = !aus.has(s), eigen = z.firmen.has(app.absender.firma);
-    const info = app.zustand.staende[`${app.absender.firma}|${s}`] || Object.values(app.zustand.staende).find((x) => x.stand === s);
-    const unter = [[...z.firmen].join(", "), info ? "eingereicht " + zeit(info.zeit) : "",
-      z.neu ? `${z.neu} neu/geändert` : ""].filter(Boolean).join(" · ");
-    const chip = (w, t) => z[w] ? `<span class="pill ${w}" data-chip="${w}" data-stand="${esc(s)}" title="${t} – nur diese zeigen">${z[w]}</span>` : "";
-    return `<div class="i-zeile ${an ? "" : "aus"}">
-      <div class="i-oben">
-        <button class="i-auge ${an ? "" : "zu"}" data-stand-auge="${esc(s)}" title="${an ? "Ausblenden" : "Einblenden"}">${an ? AUGE : AUGE_ZU}</button>
-        <span class="i-name">${esc(s || "Ohne Stand")}</span><span class="p-klein">${z.anzahl}</span>
-        ${eigen ? `<button class="i-knopf" data-zurueck="${esc(s)}" title="Stand zurückziehen – alle eigenen Durchbrüche dieses Stands verschwinden für alle">↶</button>` : ""}
-      </div>
-      <div class="i-klein" title="${esc(unter)}">${esc(unter)}</div>
-      <div class="i-chips">${chip(OFFEN, "In Prüfung")}${chip(BLOCKIERT, "Abgelehnt")}${chip(FREIGABE, "Freigegeben")}</div>
-    </div>`;
-  }).join("") : `<div class="leer">Noch keine Durchbrüche eingereicht.</div>`;
+  // Prüfläufe (Durchbruch-Stände)
+  laeufeZeichnen();
 
   const leiste = document.querySelector(".inhalte");
   leiste.querySelectorAll("[data-auge]").forEach((b) => b.onclick = () => {
@@ -1052,98 +1027,188 @@ function reiterZeigen(name) {
   try { localStorage.setItem("dbk.reiter", name); } catch { /* ohne Speicher */ }
 }
 
-// ---------------------------------------------------------------- Farben je Modell und Art
+// ---------------------------------------------------------------- Prüfläufe (Reiter „Prüflauf“)
+//
+// Ein Prüflauf = ein Stand: Durchbrüche aus Revit („Einreichen“) oder aus IFC (hier hineinziehen).
+// Je Prüflauf eigene Anzeige: Farben nach Status oder eigene Farben je Art (Familie bzw. IFC-Typ).
 
 const PALETTE = ["#2f6fdf", "#d6457a", "#16a394", "#8a5cf6", "#e08a1e", "#0e7490", "#b45309", "#4d7c0f", "#be123c", "#6366f1"];
 
-/** „Modell|Art“ – Art = Familie bzw. IFC-Typname (z. B. Durchbruch, Kernbohrung). */
-function farbSchluessel(o) {
-  const d = o.daten || {};
-  return `${d.modell || o.id.split(":")[0]}|${d.familie || d.kategorie || "Durchbruch"}`;
+const artVon = (o) => o.daten?.familie || o.daten?.kategorie || "Durchbruch";
+
+/** Einstellungen je Prüflauf (nur im eigenen Browser): {modus: "status"|"eigen", farben: {Art: "#hex"}}. */
+function laufEinstellung(stand, neu) {
+  const alle = ansichtEinstellungen().laeufe || {};
+  if (neu) ansichtEinstellungen({ laeufe: { ...alle, [stand]: { ...(alle[stand] || {}), ...neu } } });
+  return { modus: "status", farben: {}, ...((ansichtEinstellungen().laeufe || {})[stand] || {}) };
 }
 
-/** [[Schlüssel, Anzahl]] aller aktiven Durchbrüche, sortiert. */
-function farbGruppen() {
+/** Arten eines Prüflaufs mit Anzahl, sortiert. */
+function laufArten(stand) {
   const m = new Map();
   for (const o of app.zustand.objekte.values()) {
-    if (!o.daten || o.geloescht) continue;
-    const k = farbSchluessel(o);
-    m.set(k, (m.get(k) || 0) + 1);
+    if (!o.daten || o.geloescht || (o.stand || OHNE_STAND) !== stand) continue;
+    m.set(artVon(o), (m.get(artVon(o)) || 0) + 1);
   }
   return [...m].sort((a, b) => a[0].localeCompare(b[0], "de"));
 }
 
-function eigeneFarbe(k) {
-  const f = ansichtEinstellungen().farben || {};
-  if (f[k]) return f[k];
-  const i = farbGruppen().findIndex(([s]) => s === k);
+function laufFarbe(stand, art) {
+  const l = laufEinstellung(stand);
+  if (l.farben[art]) return l.farben[art];
+  const i = laufArten(stand).findIndex(([a]) => a === art);
   return PALETTE[Math.max(0, i) % PALETTE.length];
 }
 
-/** Reiter „Prüflauf“ › Farben: Umschalter Status / eigene Farben, je Modell die Arten mit Farbwähler. */
-function farbenZeichnen() {
-  const modus = ansichtEinstellungen().farbModus === "eigen" ? "eigen" : "status";
-  for (const b of document.querySelectorAll("#farb-modus [data-modus]")) b.classList.toggle("an", b.dataset.modus === modus);
-  const liste = $("i-farben");
-  if (liste.contains(document.activeElement)) return;   // Farbwähler offen – nicht neu aufbauen
-  const gruppen = farbGruppen();
-  if (!gruppen.length) { liste.innerHTML = `<div class="p-klein">Noch keine Durchbrüche.</div>`; return; }
-  const jeModell = new Map();
-  for (const [k, n] of gruppen) {
-    const [modell, art] = k.split("|");
-    if (!jeModell.has(modell)) jeModell.set(modell, []);
-    jeModell.get(modell).push({ k, art, n });
+/** Farbe eines Durchbruchs im 3D: undefined = Statusfarbe. */
+function objektFarbe(o) {
+  const s = o.stand || OHNE_STAND;
+  return laufEinstellung(s).modus === "eigen" ? parseInt(laufFarbe(s, artVon(o)).slice(1), 16) : undefined;
+}
+
+/** Neu angelegte, noch leere Prüfläufe (bis die erste IFC eingereicht ist) – nur im eigenen Browser. */
+function laeufeNeu(liste) {
+  const k = "laeufe-neu-" + (app.projekt.name || "projekt");
+  if (liste) lokal(k, liste);
+  return lokal(k) || [];
+}
+
+function laufAnlegen() {
+  const vorhanden = new Set([...Object.values(app.zustand.staende).map((s) => s.stand), ...laeufeNeu()]);
+  let n = vorhanden.size + 1;
+  while (vorhanden.has(`Prüflauf ${n}`)) n++;
+  const d = dialog(`<h2>Neuer Prüflauf</h2>
+    <p class="p-klein">Ein Prüflauf sammelt Durchbrüche, die gemeinsam geprüft werden – z. B. „EG Rohbau“ oder „Kernbohrungen ELT“.
+      Danach die IFC mit den Durchbrüchen in den Block ziehen. Aus Revit entsteht ein Prüflauf beim Einreichen eines Stands.</p>
+    <label>Name<input id="l-name" value="Prüflauf ${n}"></label>
+    <div id="l-fehler" class="fehlermeldung"></div>
+    <div class="reihe"><button id="l-abbrechen">Abbrechen</button><button id="l-ok">Anlegen</button></div>`);
+  const feld = d.querySelector("#l-name");
+  feld.select();
+  d.querySelector("#l-abbrechen").onclick = schliesseDialog;
+  const ok = () => {
+    const name = feld.value.trim();
+    if (!name) return (d.querySelector("#l-fehler").textContent = "Bitte einen Namen angeben.");
+    if (vorhanden.has(name)) return (d.querySelector("#l-fehler").textContent = "Diesen Prüflauf gibt es schon.");
+    laeufeNeu([...laeufeNeu(), name]);
+    schliesseDialog();
+    reiterZeigen("pruefung");
+    inhalteZeichnen();
+  };
+  d.querySelector("#l-ok").onclick = ok;
+  feld.onkeydown = (e) => { if (e.key === "Enter") ok(); };
+}
+
+/** Ablagefeld (Klick oder Ziehen) für IFC-Dateien einrichten. */
+function ifcAblage(feld, eingabe, nimm) {
+  const pruefe = (datei) => {
+    if (!datei) return;
+    if (!/\.ifc$/i.test(datei.name)) { zeigeHinweis("Bitte eine IFC-Datei mit den Durchbrüchen wählen."); return; }
+    nimm(datei);
+  };
+  eingabe.onchange = () => { pruefe(eingabe.files[0]); eingabe.value = ""; };
+  feld.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); eingabe.click(); } };
+  feld.ondragover = (e) => { e.preventDefault(); feld.classList.add("ueber"); };
+  feld.ondragleave = () => feld.classList.remove("ueber");
+  feld.ondrop = (e) => { e.preventDefault(); feld.classList.remove("ueber"); pruefe(e.dataTransfer.files[0]); };
+}
+
+/** Die Prüflauf-Blöcke: Name, Zahlen, Runden, Farben, Ablage für IFC. */
+function laeufeZeichnen() {
+  const liste = $("i-staende");
+  if (liste.contains(document.activeElement) && document.activeElement.type === "color") return;   // Farbwähler offen
+  const z = app.zustand, firma = app.absender.firma, aus = staendeAus(), heute = new Date().toISOString().slice(0, 10);
+  const laeufe = new Map();
+  for (const e of eintraege()) {
+    const s = e.o.stand || OHNE_STAND;
+    if (!laeufe.has(s)) laeufe.set(s, { anzahl: 0, firmen: new Set(), neu: 0, ifc: false, revit: false, [OFFEN]: 0, [BLOCKIERT]: 0, [FREIGABE]: 0 });
+    const l = laeufe.get(s);
+    l.anzahl++;
+    l.firmen.add(e.o.besitzer);
+    if (e.o.einreichung === "neu" || e.o.einreichung === "geaendert") l.neu++;
+    if (e.o.daten?.revit_unique_id) l.revit = true; else if (e.o.daten?.quelle || e.o.daten?.ifc_guid) l.ifc = true;
+    l[e.gs.wirkung] = (l[e.gs.wirkung] || 0) + 1;
   }
-  liste.innerHTML = [...jeModell].map(([modell, arten]) => `<div class="farb-modell"><b>${esc(modell)}</b>
-    ${arten.map((a) => `<label class="farb-zeile" title="Farbe für „${esc(a.art)}“ im Modell ${esc(modell)}">
-      <input type="color" data-farbe="${esc(a.k)}" value="${eigeneFarbe(a.k)}">
-      <span>${esc(a.art)}</span><span class="zahl">${a.n}</span></label>`).join("")}</div>`).join("") +
-    `<button id="farben-zurueck" class="p-klein-knopf" title="Alle eigenen Farben auf die Vorgabe zurücksetzen">Farben zurücksetzen</button>`;
-  liste.classList.toggle("aus", modus !== "eigen");
-  for (const inp of liste.querySelectorAll("[data-farbe]")) {
+  const neue = laeufeNeu().filter((n) => !laeufe.has(n));
+  if (neue.length !== laeufeNeu().length) laeufeNeu(neue);   // inzwischen eingereicht
+  const namen = [...laeufe.keys()].sort((a, b) => (a === OHNE_STAND) - (b === OHNE_STAND) || a.localeCompare(b, "de"));
+
+  const block = (s, l) => {
+    const an = !aus.has(s), eigen = l ? l.firmen.has(firma) : true;
+    const info = z.staende[`${firma}|${s}`] || Object.values(z.staende).find((x) => x.stand === s);
+    const unter = l ? [[...l.firmen].join(", "), l.revit ? "aus Revit" : l.ifc ? "aus IFC" : "", info ? "eingereicht " + zeit(info.zeit) : "",
+      l.neu ? `${l.neu} neu/geändert` : ""].filter(Boolean).join(" · ") : "leer – noch keine Durchbrüche";
+    const chip = (w, t) => l?.[w] ? `<span class="pill ${w}" data-chip="${w}" data-stand="${esc(s)}" title="${t} – nur diese zeigen">${l[w]}</span>` : "";
+    const runden = Object.values(z.runden).filter((r) => (r.stand ?? null) === s)
+      .sort((a, b) => String(b.eingereicht || b.gestartet || "").localeCompare(String(a.eingereicht || a.gestartet || ""))).slice(0, 2);
+    const rundenHtml = runden.map((r) => {
+      const frist = r.frist ? ` · <span class="${r.frist < heute ? "ueberfaellig" : ""}">Frist ${esc(new Date(r.frist).toLocaleDateString("de-DE"))}</span>` : "";
+      return `<div class="lauf-runde">${esc(r.name || "Runde")} · ${esc(zeit(r.eingereicht || r.gestartet))}${frist}</div>`;
+    }).join("");
+    const e = laufEinstellung(s), arten = l ? laufArten(s) : [];
+    const farben = l ? `<div class="lauf-farbe">
+        <div class="segment farb-modus" title="Farben dieses Prüflaufs im 3D">
+          <button data-lauf-modus="status" data-lauf="${esc(s)}" class="${e.modus !== "eigen" ? "an" : ""}">nach Status</button>
+          <button data-lauf-modus="eigen" data-lauf="${esc(s)}" class="${e.modus === "eigen" ? "an" : ""}">eigene Farben</button></div>
+        ${e.modus === "eigen" ? arten.map(([art, n]) => `<label class="farb-zeile" title="Farbe für „${esc(art)}“">
+          <input type="color" data-lauf-farbe="${esc(s)}" data-art="${esc(art)}" value="${laufFarbe(s, art)}">
+          <span>${esc(art)}</span><span class="zahl">${n}</span></label>`).join("") : ""}
+      </div>` : "";
+    const ablage = eigen && !(l?.revit) ? `<label class="lauf-ablage" tabindex="0" data-lauf-ablage="${esc(s)}"
+        title="IFC mit den Durchbrüchen hierher ziehen oder klicken – wird als neue Runde dieses Prüflaufs eingereicht">
+        <input type="file" accept=".ifc" hidden>${l ? "IFC hierher ziehen – neue Runde" : "IFC mit Durchbrüchen hierher ziehen oder klicken"}</label>`
+      : l?.revit && eigen ? `<div class="p-klein">Neue Runde: in Revit „Einreichen“</div>` : "";
+    return `<div class="lauf ${an ? "" : "aus"} ${l ? "" : "leer"}">
+      <div class="i-oben">
+        ${l ? `<button class="i-auge ${an ? "" : "zu"}" data-stand-auge="${esc(s)}" title="${an ? "Ausblenden" : "Einblenden"}">${an ? AUGE : AUGE_ZU}</button>` : ""}
+        <span class="i-name">${esc(s || "Ohne Stand")}</span>${l ? `<span class="p-klein">${l.anzahl}</span>` : ""}
+        ${l && eigen ? `<button class="i-knopf" data-zurueck="${esc(s)}" title="Prüflauf zurückziehen – alle eigenen Durchbrüche darin verschwinden für alle">↶</button>` : ""}
+        ${l ? "" : `<button class="i-knopf" data-lauf-verwerfen="${esc(s)}" title="Leeren Prüflauf verwerfen">✕</button>`}
+      </div>
+      <div class="i-klein" title="${esc(unter)}">${esc(unter)}</div>
+      ${l ? `<div class="i-chips">${chip(OFFEN, "In Prüfung")}${chip(BLOCKIERT, "Abgelehnt")}${chip(FREIGABE, "Freigegeben")}</div>` : ""}
+      ${rundenHtml}${farben}${ablage}
+    </div>`;
+  };
+  liste.innerHTML = namen.length || neue.length ? [...namen.map((s) => block(s, laeufe.get(s))), ...neue.map((s) => block(s, null))].join("")
+    : `<div class="leer">Noch kein Prüflauf. Unten „+ Prüflauf“ anlegen oder in Revit einreichen.</div>`;
+
+  liste.querySelectorAll("[data-lauf-modus]").forEach((b) => b.onclick = () => {
+    laufEinstellung(b.dataset.lauf, { modus: b.dataset.laufModus });
+    allesZeichnen();
+  });
+  liste.querySelectorAll("[data-lauf-farbe]").forEach((inp) => {
     const setzen = () => {
-      ansichtEinstellungen({ farben: { ...(ansichtEinstellungen().farben || {}), [inp.dataset.farbe]: inp.value } });
-      if (ansichtEinstellungen().farbModus !== "eigen") ansichtEinstellungen({ farbModus: "eigen" });
+      const s = inp.dataset.laufFarbe;
+      laufEinstellung(s, { farben: { ...laufEinstellung(s).farben, [inp.dataset.art]: inp.value } });
       allesZeichnen();
     };
     inp.oninput = setzen;
-    inp.onchange = () => { setzen(); inp.blur(); farbenZeichnen(); };
-  }
-  $("farben-zurueck").onclick = () => { ansichtEinstellungen({ farben: {} }); allesZeichnen(); };
+    inp.onchange = () => { setzen(); inp.blur(); inhalteZeichnen(); };
+  });
+  liste.querySelectorAll("[data-lauf-ablage]").forEach((f) => ifcAblage(f, f.querySelector("input"), (datei) => durchbruchDialog(datei, f.dataset.laufAblage)));
+  liste.querySelectorAll("[data-lauf-verwerfen]").forEach((b) => b.onclick = () => {
+    laeufeNeu(laeufeNeu().filter((n) => n !== b.dataset.laufVerwerfen));
+    inhalteZeichnen();
+  });
 }
 
-function farbModusEinrichten() {
-  for (const b of document.querySelectorAll("#farb-modus [data-modus]")) {
-    b.onclick = () => { ansichtEinstellungen({ farbModus: b.dataset.modus }); allesZeichnen(); };
-  }
-}
-
-/** Legende unten: Statusfarben oder die eigenen Farben der sichtbaren Arten. */
+/** Legende unten: Statusfarben plus die eigenen Farben der Prüfläufe, die so eingestellt sind. */
 function legendeZeichnen() {
-  const l = $("legende");
-  if (ansichtEinstellungen().farbModus !== "eigen") {
-    l.innerHTML = `<span><i style="background:#EF9F27"></i>In Prüfung</span><span><i style="background:#E24B4A"></i>Abgelehnt</span>
-      <span><i style="background:#639922"></i>Freigegeben</span>`;
-    return;
+  const aus = staendeAus();
+  const staende = [...new Set([...app.zustand.objekte.values()].filter((o) => o.daten && !o.geloescht).map((o) => o.stand || OHNE_STAND))]
+    .filter((s) => !aus.has(s));
+  const eigen = staende.filter((s) => laufEinstellung(s).modus === "eigen");
+  const teile = [];
+  if (eigen.length < staende.length || !staende.length) {
+    teile.push(`<span><i style="background:#EF9F27"></i>In Prüfung</span><span><i style="background:#E24B4A"></i>Abgelehnt</span>
+      <span><i style="background:#639922"></i>Freigegeben</span>`);
   }
-  const g = farbGruppen();
-  l.innerHTML = g.slice(0, 8).map(([k]) => { const [m, a] = k.split("|"); return `<span><i style="background:${eigeneFarbe(k)}"></i>${esc(m)} · ${esc(a)}</span>`; }).join("")
-    + (g.length > 8 ? `<span>+ ${g.length - 8} weitere</span>` : "") + `<span><i style="background:#a1a1aa"></i>Entfällt</span>`;
-}
-
-/** Prüfrunden im Reiter „Prüflauf“: neueste zuerst, mit Stand, Anzahl und Frist. */
-function rundenZeichnen() {
-  const heute = new Date().toISOString().slice(0, 10);
-  const runden = Object.entries(app.zustand.runden)
-    .sort((a, b) => String(b[1].eingereicht || b[1].gestartet || "").localeCompare(String(a[1].eingereicht || a[1].gestartet || "")));
-  $("i-runden").innerHTML = runden.length ? runden.map(([, r]) => {
-    const frist = r.frist ? `<span class="${r.frist < heute ? "ueberfaellig" : ""}">Frist ${esc(new Date(r.frist).toLocaleDateString("de-DE"))}</span>` : "";
-    const wann = r.eingereicht || r.gestartet;
-    return `<div class="runde"><b>${esc(r.name || "Runde")}</b>
-      <div class="p-klein">${[r.stand ? `Stand „${esc(r.stand)}“` : "", r.anzahl != null ? `${r.anzahl} Durchbrüche` : "",
-        r.entfallen ? `${r.entfallen} entfallen` : ""].filter(Boolean).join(" · ")}</div>
-      <div class="p-klein">${[esc(r.person || r.firma || ""), wann ? esc(zeit(wann)) : "", frist].filter(Boolean).join(" · ")}</div></div>`;
-  }).join("") : `<div class="p-klein">Noch keine Prüfrunde.</div>`;
+  const farbig = eigen.flatMap((s) => laufArten(s).map(([art]) => [s, art]));
+  teile.push(...farbig.slice(0, 8).map(([s, art]) => `<span><i style="background:${laufFarbe(s, art)}"></i>${esc(s || "Ohne Stand")} · ${esc(art)}</span>`));
+  if (farbig.length > 8) teile.push(`<span>+ ${farbig.length - 8} weitere</span>`);
+  if (eigen.length) teile.push(`<span><i style="background:#a1a1aa"></i>Entfällt</span>`);
+  $("legende").innerHTML = teile.join("");
 }
 
 /** Ablagefeld „+ Modell laden“: Klick oder Ziehen und Ablegen. */
@@ -1154,17 +1219,18 @@ function ladenFeld() {
     if (!/\.(ifc|fbx)$/i.test(datei.name)) { zeigeHinweis("Bitte eine IFC- oder FBX-Datei wählen."); return; }
     hochladeWahl(datei);
   };
-  const dFeld = $("i-durch"), dEingabe = $("i-durch-datei");
-  const dNimm = (datei) => {
-    if (!datei) return;
-    if (!/\.ifc$/i.test(datei.name)) { zeigeHinweis("Bitte eine IFC-Datei wählen."); return; }
-    durchbruchDialog(datei);
+  // „+ Prüflauf“: Klick legt einen leeren Prüflauf an, eine hineingezogene IFC startet direkt einen neuen
+  const lFeld = $("i-lauf-neu");
+  lFeld.onclick = (e) => { e.preventDefault(); laufAnlegen(); };
+  lFeld.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); laufAnlegen(); } };
+  lFeld.ondragover = (e) => { e.preventDefault(); lFeld.classList.add("ueber"); };
+  lFeld.ondragleave = () => lFeld.classList.remove("ueber");
+  lFeld.ondrop = (e) => {
+    e.preventDefault(); lFeld.classList.remove("ueber");
+    const datei = e.dataTransfer.files[0];
+    if (datei && /\.ifc$/i.test(datei.name)) durchbruchDialog(datei);
+    else if (datei) zeigeHinweis("Bitte eine IFC-Datei mit den Durchbrüchen wählen.");
   };
-  dEingabe.onchange = () => { dNimm(dEingabe.files[0]); dEingabe.value = ""; };
-  dFeld.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dEingabe.click(); } };
-  dFeld.ondragover = (e) => { e.preventDefault(); dFeld.classList.add("ueber"); };
-  dFeld.ondragleave = () => dFeld.classList.remove("ueber");
-  dFeld.ondrop = (e) => { e.preventDefault(); dFeld.classList.remove("ueber"); dNimm(e.dataTransfer.files[0]); };
   eingabe.onchange = () => { nimm(eingabe.files[0]); eingabe.value = ""; };
   feld.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); eingabe.click(); } };
   feld.ondragover = (e) => { e.preventDefault(); feld.classList.add("ueber"); };
@@ -1263,40 +1329,257 @@ function herunterladen(name, inhalt, typ = "application/octet-stream") {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-/** Ausgaben: Durchbrüche als IFC (weitere Formate folgen in Phase 8). */
+const datumZeit = (iso) => new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const EINREICHUNG_TEXT = { neu: "neu", geaendert: "geändert", unveraendert: "unverändert", entfaellt: "entfällt" };
+
+function verlaufArt(e) {
+  if (e.art === "status") return app.projekt.statusDef(e.daten.wert)?.name || e.daten.wert;
+  if (e.art === "eingereicht") return EINREICHUNG_TEXT[e.daten.einreichung] ? `eingereicht (${EINREICHUNG_TEXT[e.daten.einreichung]})` : "eingereicht";
+  if (e.art === "geaendert") return "geändert";
+  if (e.art === "nachricht") return "";
+  return e.art;
+}
+
+/** Ein Durchbruch aufbereitet für Excel, PDF und BCF (siehe berichte.js). */
+function berichtEintrag(o) {
+  const z = app.zustand, p = app.projekt, d = o.daten || {}, g = d.geometrie || {};
+  const gs = z.gesamtstatus(o.id), w = pruefWerte(o);
+  const rollen = {};
+  for (const r of p.rollen) {
+    const x = gs.rollen[r.id];
+    if (!x) continue;
+    rollen[r.name || r.id] = x.status ? (p.statusDef(x.status)?.name || x.status) + (x.stufe === INFO_STUFE ? " (Info)" : "")
+      : x.veraltet ? "erneut prüfen" : x.stufe === PFLICHT ? "offen" : x.stufe === INFO_STUFE ? "Info" : "";
+  }
+  const wartet = Object.entries(gs.rollen).filter(([, x]) => x.stufe === PFLICHT && x.wirkung !== FREIGABE).map(([r]) => p.rollenName(r));
+  const mitte = d.ausrichtung?.mitte_mm || (g.min && g.max ? g.min.map((v, i) => (v + g.max[i]) / 2) : [0, 0, 0]);
+  return {
+    id: o.id, nummer: String(d.nummer ?? o.id), modell: d.modell || o.id.split(":")[0], stand: o.stand || "", ebene: d.ebene || "",
+    lage: d.lage || "", masseText: masseText(d), masse: g.masse || {}, uk: d.uk_mm, ok: d.ok_mm, wirt: wirtText(d),
+    status: w.Status, wirkung: o.entfaellt ? "entfaellt" : gs.wirkung,
+    pflicht: gs.pflicht_gesamt ? `${gs.pflicht_erfuellt}/${gs.pflicht_gesamt}` : "",
+    wartetAuf: o.entfaellt ? "" : wartet.join(", "), einreichung: EINREICHUNG_TEXT[o.einreichung] || "",
+    runde: w.Runde, frist: w.Frist, ueberfaellig: ueberfaellig(o, gs),
+    entschieden: { rolle: w.Entschieden_Rolle, person: w.Entschieden_Person, datum: w.Datum }, kommentar: w.Kommentar,
+    rollen, mitte, ifcGuid: d.ifc_guid || "",
+    verlauf: o.verlauf.map((e) => ({ id: e.id, iso: e.zeit, zeit: datumZeit(e.zeit), wer: `${e.name} (${p.rollenName(e.rolle)})`,
+      art: verlaufArt(e), text: e.daten?.text || e.daten?.kommentar || "" })),
+  };
+}
+
+function rollenUebersicht(objekte) {
+  const z = app.zustand;
+  return app.projekt.rollen.map((r) => {
+    const n = { name: r.name || r.id, frei: 0, abgelehnt: 0, offen: 0, andere: 0 };
+    for (const o of objekte) {
+      if (o.entfaellt) continue;
+      const x = z.gesamtstatus(o.id).rollen[r.id];
+      if (!x) continue;
+      if (x.wirkung === FREIGABE) n.frei++;
+      else if (x.wirkung === BLOCKIERT) n.abgelehnt++;
+      else if (x.status) n.andere++;
+      else if (x.stufe === PFLICHT) n.offen++;
+    }
+    return n;
+  }).filter((n) => n.frei + n.abgelehnt + n.offen + n.andere > 0);
+}
+
+/** 3D- und Grundrissbild je Durchbruch; erst alle 3D, dann alle Grundrisse (spart Umschalten). */
+async function bilderAufnehmen(ids, mitPlan, melden, abgebrochen) {
+  const v = app.viewer, bilder = new Map(ids.map((id) => [id, {}]));
+  const merk = v.aufnahmeBeginnen();
+  v.labels.style.visibility = "hidden";
+  try {
+    for (const [art, schluessel] of mitPlan ? [["3d", "d3"], ["plan", "plan"]] : [["3d", "d3"]]) {
+      for (let i = 0; i < ids.length; i++) {
+        if (abgebrochen()) throw new Error("abgebrochen");
+        melden(`${art === "3d" ? "3D-Bilder" : "Grundrisse"} ${i + 1} / ${ids.length} …`);
+        bilder.get(ids[i])[schluessel] = await v.aufnahme(ids[i], art);
+      }
+    }
+  } finally {
+    await v.aufnahmeEnden(merk);
+    v.labels.style.visibility = "";
+    const s = schnittAktiv();
+    if (s) schnittAktivieren(s.id);
+  }
+  return bilder;
+}
+
+/** Ausgaben und BCF: Excel, PDF-Prüfbericht, BCF 2.1, IFC; BCF einlesen. */
 function ausgabeDialog() {
   const aus = staendeAus();
   const alle = eintraege().filter((e) => !aus.has(e.o.stand || OHNE_STAND) && e.o.daten?.geometrie);
   const sichtbar = gefiltert(alle);
-  const d = dialog(`<h2>Ausgabe</h2>
+  const d = dialog(`<h2>Ausgabe und BCF</h2>
     <label>Welche Durchbrüche?<select id="a-umfang">
       <option value="filter">Wie in der Liste gefiltert (${sichtbar.length})</option>
       <option value="alle" ${sichtbar.length ? "" : "selected"}>Alle sichtbaren Stände (${alle.length})</option></select></label>
     <label class="haken"><input type="checkbox" id="a-entfallen"> Entfallene mit ausgeben</label>
+    <label class="haken" title="3D-Ausschnitt (Box 2 m) und Grundriss je Durchbruch – dauert etwa 1 s je Durchbruch">
+      <input type="checkbox" id="a-bilder" checked> Bilder für PDF und BCF (3D und Grundriss)</label>
     <div class="wahl">
-      <button id="a-ifc"><b>Durchbrüche als IFC</b><span>IFC4 „Provision for Void“ mit Maßen und Prüfstatus (Eigenschaftssatz DBK_Pruefung) –
-        für Archicad, Allplan und andere</span></button>
+      <button id="a-excel"><b>Excel-Liste</b><span>Eine Zeile je Durchbruch: Maße, Lage, Status, Entscheidungen je Rolle, Frist</span></button>
+      <button id="a-pdf"><b>PDF-Prüfbericht</b><span>Deckblatt mit Zusammenfassung, je Durchbruch eine halbe Seite mit Daten, Verlauf, 3D-Bild und Grundriss</span></button>
+      <button id="a-bcf"><b>BCF 2.1</b><span>Je Durchbruch ein Thema mit Status, Verlauf als Kommentare, Blickpunkt und Bild – für Solibri, BIMcollab, Revit, Archicad …</span></button>
+      <button id="a-ifc"><b>Durchbrüche als IFC</b><span>IFC4 „Provision for Void“ mit Maßen und Prüfstatus (Eigenschaftssatz DBK_Pruefung) – für Archicad, Allplan und andere</span></button>
     </div>
+    <div class="p-abschnitt">Einlesen</div>
+    <label class="wahl-datei"><input type="file" id="a-bcf-datei" accept=".bcf,.bcfzip,.zip" hidden>
+      <b>BCF einlesen</b><span>Kommentare aus einer BCF-Datei übernehmen; Status nur nach Ihrer Bestätigung</span></label>
+    <div id="a-lauf" class="p-klein"></div>
     <div id="a-fehler" class="fehlermeldung"></div>
-    <div class="reihe"><button id="a-zu">Schließen</button></div>`);
+    <div class="reihe"><button id="a-stopp" hidden>Abbrechen</button><button id="a-zu">Schließen</button></div>`);
+  let abbruch = false;
+  const melden = (t) => { d.querySelector("#a-lauf").textContent = t; };
+  const fehler = (t) => { d.querySelector("#a-fehler").textContent = t; };
   d.querySelector("#a-zu").onclick = schliesseDialog;
-  d.querySelector("#a-ifc").onclick = async () => {
-    const auswahl = (d.querySelector("#a-umfang").value === "alle" ? alle : sichtbar)
-      .filter((e) => d.querySelector("#a-entfallen").checked || !e.o.entfaellt);
-    if (!auswahl.length) { d.querySelector("#a-fehler").textContent = "Keine Durchbrüche in der Auswahl."; return; }
+  d.querySelector("#a-stopp").onclick = () => { abbruch = true; };
+  d.querySelector("#a-bcf-datei").onchange = (ev) => { const f = ev.target.files[0]; if (f) bcfImportDialog(f); };
+  const auswahl = () => (d.querySelector("#a-umfang").value === "alle" ? alle : sichtbar)
+    .filter((e) => d.querySelector("#a-entfallen").checked || !e.o.entfaellt);
+  const datum = new Date().toISOString().slice(0, 10);
+  const info = () => ({ projekt: app.projekt.name || "Projekt", autor: `${app.absender.name} (${app.absender.firma})`,
+    datum: new Date().toLocaleDateString("de-DE"), firma: app.absender.firma,
+    auswahl: d.querySelector("#a-umfang").selectedOptions[0].textContent });
+  const ausfuehren = async (name, f) => {
+    const liste = auswahl();
+    if (!liste.length) return fehler("Keine Durchbrüche in der Auswahl.");
+    fehler("");
+    abbruch = false;
+    const knoepfe = d.querySelectorAll(".wahl button, .wahl-datei input");
+    knoepfe.forEach((k) => { k.disabled = true; });
+    d.querySelector("#a-stopp").hidden = false;
     try {
-      const { durchbruecheAlsIfc } = await import("./ifc_export.js");
-      const geschosse = (app.viewer.ebenen || []).filter((g) => g.name && Number.isFinite(g.y))
-        .map((g) => ({ name: g.name, hoehe_mm: Math.round(g.y * 1000 - app.viewer.versatz[2]) }));
-      const text = await durchbruecheAlsIfc(auswahl.map((e) => ({ id: e.id, o: e.o, werte: pruefWerte(e.o) })),
-        { projekt: app.projekt.name || "Projekt", firma: app.absender.firma, geschosse });
-      const datum = new Date().toISOString().slice(0, 10);
-      herunterladen(`Durchbrueche_${datum}.ifc`, text, "application/x-step");
-      zeigeHinweis(`${auswahl.length} Durchbrüche als IFC ausgegeben.`);
+      await f(liste);
+      zeigeHinweis(`${name}: ${liste.length} Durchbrüche ausgegeben.`);
       schliesseDialog();
     } catch (e) {
       console.error(e);
-      d.querySelector("#a-fehler").textContent = "Ausgabe fehlgeschlagen: " + e.message;
+      fehler(e.message === "abgebrochen" ? "Abgebrochen." : `${name} fehlgeschlagen: ${e.message}`);
+      melden("");
+    } finally {
+      knoepfe.forEach((k) => { k.disabled = false; });
+      d.querySelector("#a-stopp").hidden = true;
+    }
+  };
+  const bilderFuer = async (liste, mitPlan) => (d.querySelector("#a-bilder").checked
+    ? bilderAufnehmen(liste.map((e) => e.id), mitPlan, melden, () => abbruch) : new Map());
+
+  d.querySelector("#a-excel").onclick = () => ausfuehren("Excel", async (liste) => {
+    const { excelListe } = await import("./berichte.js");
+    const rollen = app.projekt.rollen.map((r) => r.name || r.id);
+    herunterladen(`Durchbrueche_${datum}.xlsx`, excelListe(liste.map((e) => berichtEintrag(e.o)), rollen),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  });
+  d.querySelector("#a-pdf").onclick = () => ausfuehren("PDF", async (liste) => {
+    const { pdfBericht } = await import("./berichte.js");
+    const bilder = await bilderFuer(liste, true);
+    melden("PDF wird erstellt …");
+    const eintr = liste.map((e) => berichtEintrag(e.o));
+    const daten = await pdfBericht(eintr, { ...info(), rollenUebersicht: rollenUebersicht(liste.map((e) => e.o)) }, bilder,
+      (i, n) => melden(`PDF: Seite für Durchbruch ${i} / ${n} …`));
+    herunterladen(`Pruefbericht_Durchbrueche_${datum}.pdf`, daten, "application/pdf");
+  });
+  d.querySelector("#a-bcf").onclick = () => ausfuehren("BCF", async (liste) => {
+    const { bcfExport } = await import("./berichte.js");
+    const bilder = await bilderFuer(liste, false);
+    melden("BCF wird erstellt …");
+    herunterladen(`Durchbrueche_${datum}.bcf`, await bcfExport(liste.map((e) => berichtEintrag(e.o)), info(), bilder), "application/octet-stream");
+  });
+  d.querySelector("#a-ifc").onclick = () => ausfuehren("IFC", async (liste) => {
+    const { durchbruecheAlsIfc } = await import("./ifc_export.js");
+    const geschosse = (app.viewer.ebenen || []).filter((g) => g.name && Number.isFinite(g.y))
+      .map((g) => ({ name: g.name, hoehe_mm: Math.round(g.y * 1000 - app.viewer.versatz[2]) }));
+    const text = await durchbruecheAlsIfc(liste.map((e) => ({ id: e.id, o: e.o, werte: pruefWerte(e.o) })),
+      { projekt: app.projekt.name || "Projekt", firma: app.absender.firma, geschosse });
+    herunterladen(`Durchbrueche_${datum}.ifc`, text, "application/x-step");
+  });
+}
+
+/** BCF einlesen: Themen den Durchbrüchen zuordnen, neue Kommentare übernehmen, Status nur angehakt. */
+async function bcfImportDialog(datei) {
+  const d = dialog(`<h2>BCF einlesen</h2><p class="p-klein">${esc(datei.name)} wird gelesen …</p>`);
+  const { bcfLesen, bcfStatusZuordnen, uuidAus } = await import("./berichte.js");
+  let themen;
+  try { themen = bcfLesen(await datei.arrayBuffer()); } catch (e) {
+    d.innerHTML = `<h2>BCF einlesen</h2><div class="fehlermeldung">Keine lesbare BCF-Datei: ${esc(e.message)}</div>
+      <div class="reihe"><button id="b-zu">Schließen</button></div>`;
+    d.querySelector("#b-zu").onclick = schliesseDialog;
+    return;
+  }
+  const z = app.zustand, p = app.projekt, rolle = app.absender.rolle;
+  const objekte = [...z.objekte.values()].filter((o) => o.daten && !o.geloescht);
+  const nachGuid = new Map(), nachIfc = new Map(), nachNummer = new Map();
+  for (const o of objekte) {
+    nachGuid.set(await uuidAus("thema|" + o.id), o.id);
+    if (o.daten.ifc_guid) nachIfc.set(o.daten.ifc_guid, o.id);
+    const n = String(o.daten.nummer ?? "");
+    if (n) nachNummer.set(n, nachNummer.has(n) ? null : o.id);   // nur eindeutige Nummern
+  }
+  const zeilen = [];
+  let ohne = 0;
+  for (const t of themen) {
+    const oid = t.labels.find((l) => l.startsWith("DBK:"))?.slice(4)
+      || nachGuid.get(t.guid) || t.ifcGuids.map((g) => nachIfc.get(g)).find(Boolean)
+      || t.titel.split(/[\s–:,]+/).map((w) => nachNummer.get(w)).find(Boolean);
+    const o = oid && z.objekte.get(oid);
+    if (!o) { ohne++; continue; }
+    const bekannt = new Set();
+    for (const e of o.verlauf) {
+      bekannt.add(await uuidAus("kommentar|" + o.id + "|" + e.id));
+      if (e.daten?.bcf_kommentar) bekannt.add(e.daten.bcf_kommentar);
+    }
+    const neue = t.kommentare.filter((k) => !bekannt.has(k.guid));
+    // Nur vorschlagen, wenn sich der Status im BCF-Werkzeug geändert hat (unser Export schreibt den Gesamtstatus hinein)
+    const gs = z.gesamtstatus(o.id);
+    const wert = o.entfaellt || t.status === pruefWerte(o).Status ? null : bcfStatusZuordnen(t.status, p.status);
+    const status = wert && wert !== gs.status && wert !== (gs.rollen[rolle]?.status || null) ? wert : null;
+    if (neue.length || status) zeilen.push({ o, t, neue, status });
+  }
+  const rname = p.rollenName(rolle);
+  d.innerHTML = `<h2>BCF einlesen</h2>
+    <p class="p-klein"><b>${esc(datei.name)}</b>: ${themen.length} Themen, ${themen.length - ohne} einem Durchbruch zugeordnet${ohne ? `, ${ohne} ohne Treffer` : ""}.
+      ${zeilen.length ? "" : "Nichts Neues zu übernehmen."}</p>
+    ${zeilen.length ? `<div class="db-gruppen bcf-liste">${zeilen.map((z, i) => `<div class="bcf-zeile">
+      <b>${esc(z.o.daten.nummer ?? z.o.id)}</b>
+      ${z.neue.length ? `<label class="haken"><input type="checkbox" data-k="${i}" checked> ${z.neue.length} neue(r) Kommentar(e)</label>` : ""}
+      ${z.status ? `<label class="haken" title="Wird als Ihre Entscheidung (${esc(rname)}) gespeichert"><input type="checkbox" data-s="${i}">
+        Status „${esc(p.statusDef(z.status)?.name || z.status)}“ als ${esc(rname)} übernehmen <span class="p-klein">(BCF: ${esc(z.t.status)})</span></label>` : ""}
+    </div>`).join("")}</div>
+    <p class="p-klein">Kommentare werden mit Autor und Datum aus der BCF-Datei als Nachricht gespeichert. Status gelten als Ihre
+      Entscheidung – bitte nur anhaken, was Sie selbst so entscheiden.</p>` : ""}
+    <div id="b-fehler" class="fehlermeldung"></div>
+    <div class="reihe"><button id="b-zu">${zeilen.length ? "Abbrechen" : "Schließen"}</button>${zeilen.length ? `<button id="b-ok">Übernehmen</button>` : ""}</div>`;
+  d.querySelector("#b-zu").onclick = schliesseDialog;
+  if (!zeilen.length) return;
+  d.querySelector("#b-ok").onclick = async () => {
+    d.querySelector("#b-ok").disabled = true;
+    let k = 0, s = 0;
+    try {
+      for (const [i, zl] of zeilen.entries()) {
+        if (d.querySelector(`[data-k="${i}"]`)?.checked) {
+          for (const c of zl.neue) {
+            const wann = c.datum ? datumZeit(c.datum) : "";
+            await app.ablage.schreibe(app.absender, "nachricht", zl.o.id,
+              { text: `[BCF · ${c.autor || "?"}${wann ? " · " + wann : ""}] ${c.text}`, bcf_kommentar: c.guid });
+            k++;
+          }
+        }
+        if (d.querySelector(`[data-s="${i}"]`)?.checked) {
+          await app.ablage.schreibe(app.absender, "status", zl.o.id,
+            { wert: zl.status, geometrie_hash: zl.o.geometrieHash, kommentar: `aus BCF (${zl.t.status})` });
+          s++;
+        }
+      }
+      app.zustand = berechne(app.ablage.alle(), app.projekt);
+      allesZeichnen();
+      zeigeHinweis(`BCF übernommen: ${k} Kommentar(e), ${s} Status.`);
+      schliesseDialog();
+    } catch (e) {
+      console.error(e);
+      d.querySelector("#b-fehler").textContent = "Übernehmen fehlgeschlagen: " + e.message;
+      d.querySelector("#b-ok").disabled = false;
     }
   };
 }
@@ -1347,9 +1630,8 @@ function allesZeichnen() {
   });
   for (const id of [...app.mehrfach]) if (!app.zustand.objekte.has(id)) app.mehrfach.delete(id);
 
-  const eigen = ansichtEinstellungen().farbModus === "eigen";
   app.viewer.setzeObjekte(alle.map((e) => ({ id: e.id, daten: e.o.daten, wirkung: e.o.entfaellt ? "entfaellt" : e.gs.wirkung,
-    sichtbar: ids.has(e.id), farbe: eigen ? parseInt(eigeneFarbe(farbSchluessel(e.o)).slice(1), 16) : undefined })));
+    sichtbar: ids.has(e.id), farbe: objektFarbe(e.o) })));
   legendeZeichnen();
   app.viewer.waehle(app.auswahl);
   mehrfachZeigen();
@@ -1696,7 +1978,6 @@ function bedienelemente() {
   $("sp-ebene").onclick = neuerSchnitt;
   $("sp-box").onclick = neueBox;
   reiterEinrichten();
-  farbModusEinrichten();
   $("sp-auto").checked = ansichtEinstellungen().autoBox !== false;
   $("sp-auto").onchange = () => {
     ansichtEinstellungen({ autoBox: $("sp-auto").checked });

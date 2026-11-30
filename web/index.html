@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Durchbruchskoordinierung</title>
 <link rel="stylesheet" href="app/stil.css">
-<!-- Versionen fest: That Open 3.6, three 0.184, web-ifc 0.0.77 (passend zu That Open) -->
+<!-- Versionen fest: That Open 3.6, three 0.184, web-ifc 0.0.77 (passend zu That Open), jsPDF 2.5.2 (PDF), fflate 0.8.2 (Excel/BCF-Zip) -->
 <script type="importmap">
 {
   "imports": {
@@ -13,6 +13,8 @@
     "three/": "https://esm.sh/three@0.184.0/",
     "camera-controls": "https://esm.sh/camera-controls@3.1.2?external=three",
     "web-ifc": "https://esm.sh/web-ifc@0.0.77",
+    "jspdf": "https://esm.sh/jspdf@2.5.2",
+    "fflate": "https://esm.sh/fflate@0.8.2",
     "@thatopen/fragments": "https://esm.sh/@thatopen/fragments@3.6.1?external=three,web-ifc",
     "@thatopen/components": "https://esm.sh/@thatopen/components@3.6.0?external=three,web-ifc,@thatopen/fragments,camera-controls"
   }
@@ -32,7 +34,7 @@
     <div class="trenner"></div>
     <button id="alles" title="Alles zeigen">Alles zeigen</button>
     <button id="einstellungen" title="Navigation und Darstellung">Ansicht ⚙</button>
-    <button id="ausgabe" title="Durchbrüche ausgeben – als IFC (Provision for Void mit Prüfstatus)">Ausgabe ↓</button>
+    <button id="ausgabe" title="Ausgabe: Excel-Liste, PDF-Prüfbericht, BCF 2.1, IFC (Provision for Void) – und BCF einlesen">Ausgabe / BCF</button>
     <button id="projekt-einstellungen" title="Projekt-Einstellungen: Rollen und Prüfpflicht, Status, Toleranz">Projekt ⚙</button>
   </div>
   <button id="benutzer" class="benutzer" title="Name, Firma und Rolle ändern"></button>
@@ -59,20 +61,12 @@
     </section>
 
     <section class="r-seite" data-seite="pruefung" hidden>
-      <div class="i-kopf">Durchbrüche · Stände</div>
+      <div class="i-kopf">Prüfläufe</div>
       <div id="i-staende" class="i-liste"></div>
-      <div class="i-kopf">Farben im Modell</div>
-      <div id="farb-modus" class="segment farb-modus" title="Durchbrüche im 3D nach Prüfstatus oder in eigenen Farben je Modell und Art zeigen">
-        <button data-modus="status">nach Status</button><button data-modus="eigen">eigene Farben</button>
+      <div id="i-lauf-neu" class="i-laden" tabindex="0" role="button"
+           title="Neuen Prüflauf anlegen – danach die IFC mit den Durchbrüchen in den Block ziehen. Eine IFC direkt hierher ziehen legt den Prüflauf gleich mit an.">
+        <b>+ Prüflauf</b><span>anlegen oder IFC mit Durchbrüchen hierher ziehen</span>
       </div>
-      <div id="i-farben" class="i-liste"></div>
-      <div class="i-kopf">Prüfrunden</div>
-      <div id="i-runden" class="i-liste"></div>
-      <label id="i-durch" class="i-laden" tabindex="0"
-             title="IFC mit Öffnungen bzw. „Provision for Void“ als neue Prüfrunde einreichen (für alle ohne Revit-Werkzeug). Auch per Ziehen und Ablegen.">
-        <input id="i-durch-datei" type="file" accept=".ifc" hidden>
-        <b>+ Durchbrüche aus IFC</b><span>als neue Prüfrunde einreichen</span>
-      </label>
     </section>
 
     <section class="r-seite" data-seite="werkzeuge" hidden>

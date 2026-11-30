@@ -193,15 +193,21 @@ label.p-klein { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .reiter button.an { background: var(--flaeche); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .r-seite { display: flex; flex-direction: column; gap: 6px; }
 .r-seite[hidden] { display: none; }
-.runde { border: 1px solid var(--linie); border-radius: var(--radius); padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
-.runde .ueberfaellig { color: var(--nein); font-weight: 600; }
+/* Prüflauf-Blöcke */
+.lauf { border: 1px solid var(--linie); border-radius: 10px; padding: 7px 8px; display: flex; flex-direction: column; gap: 4px; background: var(--flaeche); }
+.lauf.aus { opacity: .6; }
+.lauf.leer { border-style: dashed; }
+.lauf-runde { font-size: 11px; color: var(--text-2); }
+.lauf-runde .ueberfaellig { color: var(--nein); font-weight: 600; }
+.lauf-farbe { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.lauf-farbe .segment button { height: 24px; font-size: 11.5px; }
+.lauf-ablage { border: 1.5px dashed var(--linie-stark); border-radius: 8px; padding: 7px; text-align: center; font-size: 11.5px;
+  color: var(--text-2); cursor: pointer; margin-top: 2px; }
+.lauf-ablage:hover, .lauf-ablage.ueber { border-color: var(--akzent); color: var(--akzent); background: var(--akzent-bg); }
 
 /* Farben je Modell und Art (Reiter „Prüflauf“) */
 .farb-modus { display: flex; }
 .farb-modus button { flex: 1; font-size: 12px; }
-#i-farben.aus { opacity: .55; }
-.farb-modell { border: 1px solid var(--linie); border-radius: var(--radius); padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
-.farb-modell > b { font-size: 12px; }
 .farb-zeile { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
 .farb-zeile input[type=color] { width: 26px; height: 20px; padding: 0; border: 1px solid var(--linie-stark); border-radius: 4px; background: none; cursor: pointer; }
 .farb-zeile span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -240,6 +246,15 @@ label.p-klein { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .dialog .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .db-vorschau { font-size: 12px; background: var(--flaeche-2, rgba(0,0,0,.04)); border-radius: var(--radius); padding: 8px 10px; }
 .fehlermeldung:empty { display: none; }
+.dialog:has(.wahl-datei) { width: 460px; max-height: 90vh; overflow: auto; }
+.dialog .wahl-datei { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1.5px dashed var(--linie-stark);
+  border-radius: var(--radius); cursor: pointer; color: var(--text); font-size: 13px; }
+.dialog .wahl-datei span { font-size: 11.5px; color: var(--text-2); }
+.dialog .wahl-datei:hover { border-color: var(--akzent); }
+.dialog .wahl button:disabled { opacity: .5; }
+.bcf-liste { max-height: 300px; }
+.bcf-zeile { display: flex; flex-direction: column; gap: 2px; padding: 5px 2px; border-bottom: 1px solid var(--linie); font-size: 12px; }
+.bcf-zeile:last-child { border-bottom: 0; }
 
 /* Entfällt: fehlt in der letzten Einreichung, nur noch zur Info */
 .eintrag.entfaellt .nr, .eintrag.entfaellt .info { text-decoration: line-through; color: var(--text-2); }

@@ -58,7 +58,7 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
 - **Durchbrüche als IFC exportieren** (Provision for Void, Status als Eigenschaftssatz) für
   Archicad/Allplan. (§9)
 
-## Phase 8 – Ausgaben
+## Phase 8 – Ausgaben ✓ (gebaut)
 
 - **Excel-Liste** für den aktuellen Filter. (§9)
 - **PDF-Prüfbericht**: Deckblatt mit Zusammenfassung, je Durchbruch eine halbe Seite mit

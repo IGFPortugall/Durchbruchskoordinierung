@@ -39,11 +39,12 @@ Bedienung:
 - **Klick auf einen Durchbruch** (Liste oder Modell): Schnittbox mit **2 m** Abstand darum (abschaltbar unter „Schnitte“).
 - **Seitenleiste links mit drei Reitern** (der zuletzt gewählte bleibt gemerkt):
   - **Modelle** – Modelle und Pläne (2D), je mit dem Auge schaltbar; „+ Modell laden“.
-  - **Prüflauf** – Durchbruch-Stände (ein-/ausblenden, zurückziehen), **Farben im Modell**, Prüfrunden (neueste
-    zuerst, mit Stand, Anzahl, Frist – überfällig rot) und „+ Durchbrüche aus IFC“.
-    Farben: *nach Status* (Standard) oder *eigene Farben* – je Modell eine Farbe pro Art (Familie bzw. IFC-Typ, z. B.
-    Durchbruch, Kernbohrung) per Farbwähler; die Legende unten zeigt sie an, Entfallene bleiben grau. Gilt im eigenen
-    Browser.
+  - **Prüflauf** – je Prüflauf (= Stand) ein Block: ein-/ausblenden, zurückziehen (↶), Zahlen je Status, die letzten
+    Runden mit Frist (überfällig rot) und die **Farben dieses Prüflaufs**: *nach Status* oder *eigene Farben* – eine
+    Farbe je Art (Familie bzw. IFC-Typ, z. B. Durchbruch, Kernbohrung) per Farbwähler; die Legende unten zeigt sie an,
+    Entfallene bleiben grau (gilt im eigenen Browser).
+    **+ Prüflauf** legt einen neuen, leeren Block an; die IFC mit den Durchbrüchen dann in den Block ziehen (oder direkt
+    auf „+ Prüflauf“). Jede weitere IFC im selben Block = neue Runde. Prüfläufe aus Revit entstehen beim „Einreichen“.
   - **Werkzeuge** – Schnitte, Messen, Röntgen (siehe unten).
 - **Werkzeuge** (Reiter „Werkzeuge“):
   - **Schnitte** – „+ Schnitt“ (auf eine Fläche klicken, Ebene am Pfeil ziehen) oder „+ Box“. Jeder Schnitt hat
@@ -72,13 +73,20 @@ Bedienung:
   (Zehntausende Bauteile → wenige Dutzend Körper); angeklickte Bauteile zeigen trotzdem ihre Revit-Eigenschaften.
   Beim ersten Öffnen legt der Viewer daneben eine kompakte Fassung `<Hash>.dbkg` ab (etwa ein Zehntel der
   Größe); alle späteren Öffnungen laden in Sekunden.
-- **+ Modell laden** (Reiter „Modelle“) bzw. **+ Durchbrüche aus IFC** (Reiter „Prüflauf“): IFC oder FBX anklicken oder hineinziehen.
+- **+ Modell laden** (Reiter „Modelle“) bzw. **+ Prüflauf** (Reiter „Prüflauf“): IFC oder FBX anklicken oder hineinziehen.
   Bei IFC fragt der Viewer: **Modell hochladen** (liegt danach für alle im Projektordner) oder
   **Durchbrüche hochladen (Prüfrunde)** – für alle ohne Revit-Werkzeug (Archicad, Allplan, …): Öffnungen
   (`IfcOpeningElement` ohne Tür/Fenster) und Platzhalter (`IfcBuildingElementProxy`, „Provision for Void“), gruppiert
   nach Typ zum An-/Abwählen; Kürzel, Stand, Rundenname und Frist wählbar. Vorschau zeigt neu / geändert / unverändert
   (Toleranz) / entfallen. Gleicher Stand und gleiches Kürzel bei der nächsten Datei = Folgerunde.
-- **Ausgabe ↓** (oben): Durchbrüche als **IFC4** („Provision for Void“, Maße in `Pset_ProvisionForVoid`, Prüfstand im
+- **Ausgabe / BCF** (oben) – für den Listenfilter oder alle sichtbaren Prüfläufe:
+  - **Excel-Liste**: eine Zeile je Durchbruch (Maße, Lage, Status farbig, Entscheidung je Rolle, Frist, Kommentar), mit Filter.
+  - **PDF-Prüfbericht**: Deckblatt (Kennzahlen, je Rolle, je Stand, überfällige), je Durchbruch eine halbe Seite mit
+    Daten, Verlauf, 3D-Bild (Box 2 m) und Grundriss-Ausschnitt. Bilder abschaltbar; etwa 1 s je Durchbruch.
+  - **BCF 2.1**: je Durchbruch ein Thema (Status, Beschreibung, Verlauf als Kommentare, Blickpunkt, Bild, Frist).
+  - **BCF einlesen**: Themen werden über die DBK-ID, die Themen-ID, die IFC-GUID oder die Nummer zugeordnet; neue
+    Kommentare werden übernommen (mit Autor und Datum), geänderte Status nur, wenn Sie sie anhaken – als Ihre Entscheidung.
+- Durchbrüche als **IFC4** („Provision for Void“, Maße in `Pset_ProvisionForVoid`, Prüfstand im
   Eigenschaftssatz `DBK_Pruefung`: Status, Kommentar, Datum, Rolle, Person, Stand, Runde, Frist) – zum Einlesen in
   Archicad, Allplan & Co. Feste GlobalIds: dieselben Durchbrüche behalten bei jedem Export ihre ID.
 - Rechts die Durchbruch-Liste (Standard: „Wartet auf mich“), darunter Details mit Freigaben, Verlauf und Chat.
