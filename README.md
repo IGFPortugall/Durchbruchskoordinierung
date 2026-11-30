@@ -6,6 +6,7 @@ Ohne zentralen Server: jede Partei schreibt ihre Daten in einen gemeinsamen Ordn
 
 - Konzept: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 - Datenformat: [docs/DATENFORMAT.md](docs/DATENFORMAT.md)
+- Projektordner über SharePoint/OneDrive, Gäste, erster Projekttest: [docs/SHAREPOINT.md](docs/SHAREPOINT.md)
 
 ## Aufbau
 
@@ -96,7 +97,9 @@ Bedienung:
   Eigenschaftssatz `DBK_Pruefung`: Status, Kommentar, Datum, Rolle, Person, Stand, Runde, Frist) – zum Einlesen in
   Archicad, Allplan & Co. Feste GlobalIds: dieselben Durchbrüche behalten bei jedem Export ihre ID.
 - Rechts die Durchbruch-Liste (Standard: „Wartet auf mich“), darunter Details mit Freigaben, Verlauf und Chat.
-- Neue Einträge anderer Parteien erscheinen automatisch (alle 5 Sekunden).
+- Neue Einträge anderer Parteien erscheinen automatisch (alle 5 Sekunden). Oben rechts zeigt **● abgeglichen**
+  den letzten Abgleich; gelb „unterwegs“ = Einträge einer Firma noch nicht synchronisiert (Lücke in ihrer
+  fortlaufenden Nummer), rot = Ordner nicht erreichbar. Klick zeigt die Details je Firma.
 
 ## Revit (pyRevit-Reiter „DBK“)
 

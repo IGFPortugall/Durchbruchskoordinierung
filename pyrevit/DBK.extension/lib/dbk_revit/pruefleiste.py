@@ -227,7 +227,10 @@ class Pruefleiste(forms.WPFPanel):
                     return                      # inzwischen anderes Modell
                 if fehler is not None:
                     self.melden("Lesen fehlgeschlagen: %s" % fehler, fehler=True)
+                    self.l_abgleich.Text = "● Projektordner nicht erreichbar"
+                    self.l_abgleich.ToolTip = unicode(fehler)
                     return
+                self._abgleich_zeigen(ablage)
                 if neu or erst or self.zustand is None:
                     self.zustand = berechne(ablage.alle(), self.projekt)
                     self.alles_zeichnen()
@@ -237,6 +240,20 @@ class Pruefleiste(forms.WPFPanel):
         t = Thread(ThreadStart(lesen))
         t.IsBackground = True
         t.Start()
+
+    def _abgleich_zeigen(self, ablage):
+        """„abgeglichen hh:mm“ bzw. wie viele Einträge anderer Firmen noch nicht angekommen sind (Lücken in seq)."""
+        a = ablage.abgleich()
+        luecken = [f for f in a["firmen"] if f["fehlend"]]
+        n = sum(len(f["fehlend"]) for f in luecken) + len(a["unvollstaendig"])
+        uhr = time.strftime("%H:%M:%S")
+        if n:
+            self.l_abgleich.Text = "● %d Einträge noch unterwegs (Synchronisierung läuft)" % n
+            self.l_abgleich.ToolTip = "\n".join("%s: Nr. %s fehlt noch" % (f["firma"], ", ".join(str(i) for i in f["fehlend"][:10]))
+                                                for f in luecken) or "%d Dateien noch nicht vollständig" % len(a["unvollstaendig"])
+        else:
+            self.l_abgleich.Text = "● abgeglichen %s" % uhr
+            self.l_abgleich.ToolTip = "\n".join("%s: %d Einträge" % (f["firma"], f["anzahl"]) for f in a["firmen"]) or None
 
     # ---------------------------------------------------------------- Liste
 

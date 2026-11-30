@@ -33,9 +33,11 @@ class Ablage(object):
         self.absender = absender
         self._gelesen = set()
         self._ereignisse = []
+        self._ids = set()
         self._seq = None
         self.unvollstaendig = set()   # Dateien, die (noch) nicht lesbar sind
         self.verworfen = set()        # Dateien mit falscher Firma oder Form
+        self.zuletzt = None           # Zeit des letzten Lesens (für „zuletzt abgeglichen“)
 
     # ---------------------------------------------------------------- Lesen
 
@@ -67,9 +69,33 @@ class Ablage(object):
                     self.verworfen.add(pfad)
                     continue
                 self._gelesen.add(pfad)
+                if e["id"] in self._ids:
+                    continue        # Konfliktkopie von OneDrive („…-PC-Name.json“): derselbe Eintrag
+                self._ids.add(e["id"])
                 self._ereignisse.append(e)
                 neu.append(e)
+        self.zuletzt = zeit.jetzt_iso()
         return neu
+
+    def abgleich(self):
+        """Wie vollständig ist der Ordner hier angekommen?
+
+        Jede Firma nummeriert ihre Einträge fortlaufend (``seq`` ab 1). Fehlt eine Nummer, ist die Datei
+        (noch) nicht synchronisiert. Ergebnis: {"zuletzt", "unvollstaendig": [Pfade],
+        "firmen": [{"firma", "anzahl", "letzte", "fehlend": [seq]}]}"""
+        je_firma = {}
+        for e in self._ereignisse:
+            f = je_firma.setdefault(e["firma"], {"seqs": set(), "letzte": ""})
+            f["seqs"].add(e["seq"])
+            f["letzte"] = max(f["letzte"], e["zeit"])
+        firmen = []
+        for firma in sorted(je_firma):
+            f = je_firma[firma]
+            hoechste = max(f["seqs"])
+            firmen.append({"firma": firma, "anzahl": len(f["seqs"]), "letzte": f["letzte"],
+                           "fehlend": [i for i in range(1, hoechste + 1) if i not in f["seqs"]]})
+        return {"zuletzt": getattr(self, "zuletzt", None), "unvollstaendig": sorted(self.unvollstaendig),
+                "firmen": firmen}
 
     def alle(self):
         """Alle bisher gelesenen Ereignisse in fester Reihenfolge."""
@@ -108,6 +134,7 @@ class Ablage(object):
         os.rename(tmp, ziel)
         self._seq = seq
         self._gelesen.add(ziel)
+        self._ids.add(e["id"])
         self._ereignisse.append(e)
         return e
 

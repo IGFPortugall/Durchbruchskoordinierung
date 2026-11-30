@@ -55,6 +55,7 @@
       <StackPanel>
         <TextBlock x:Name="l_projekt" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="l_wer" Foreground="{StaticResource Grau}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="l_abgleich" Foreground="{StaticResource Grau}" FontSize="11" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
     </DockPanel>
 

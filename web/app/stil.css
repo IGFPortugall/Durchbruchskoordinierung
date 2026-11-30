@@ -193,6 +193,21 @@ label.p-klein { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .reiter button.an { background: var(--flaeche); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .r-seite { display: flex; flex-direction: column; gap: 6px; }
 .r-seite[hidden] { display: none; }
+/* Abgleich mit dem Projektordner */
+.abgleich { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); background: transparent; border-color: transparent; }
+.abgleich i { width: 8px; height: 8px; border-radius: 50%; background: #a1a1aa; }
+.abgleich.ok i { background: #639922; }
+.abgleich.warten i { background: #ef9f27; }
+.abgleich.warten span { color: #854f0b; }
+.abgleich.fehler i { background: #e24b4a; }
+.abgleich.fehler span { color: #a32d2d; font-weight: 600; }
+.dialog:has(.abgleich-tabelle) { width: 560px; }
+.abgleich-tabelle { width: 100%; border-collapse: collapse; font-size: 12px; }
+.abgleich-tabelle th { text-align: left; color: var(--text-3); font-weight: normal; border-bottom: 1px solid var(--linie); padding: 3px 4px; }
+.abgleich-tabelle td { padding: 4px; border-bottom: 1px solid var(--linie); }
+.abgleich-tabelle tr.warten td { color: #854f0b; background: #fcebd2; }
+.abgleich-hilfe ul { margin: 4px 0; padding-left: 18px; }
+
 /* Terminplan (über dem 3D-Fenster) */
 .terminplan { position: absolute; inset: 0; z-index: 8; background: var(--flaeche); display: flex; flex-direction: column; }
 .terminplan[hidden] { display: none; }

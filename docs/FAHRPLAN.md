@@ -71,11 +71,13 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
   Fortschritt aus Freigaben, überfällig rot; keine Abhängigkeiten; alle dürfen Fristen und
   Meilensteine setzen; Klick filtert die Liste; Excel-Export. (§11)
 
-## Phase 10 – Test im Projekt über SharePoint
+## Phase 10 – Test im Projekt über SharePoint (vorbereitet)
 
-- Anleitung: Bibliothek synchronisieren, Ordner wählen, Gastzugriff für externe Firmen.
-- Anzeige „zuletzt abgeglichen“ und Hinweis auf noch nicht synchronisierte Dateien.
-- Erster Projekttest mit Revit-Durchbrüchen, IFC-Modellen der anderen und Prüfung im Viewer.
+- ✓ Anleitung [SHAREPOINT.md](SHAREPOINT.md): Bibliothek synchronisieren, Ordner wählen, Gastzugriff für externe Firmen.
+- ✓ Anzeige „zuletzt abgeglichen“ und Hinweis auf noch nicht synchronisierte Einträge (Lücken in der
+  fortlaufenden Nummer je Firma) – im Viewer und in der Revit-Leiste.
+- Offen: erster Projekttest mit Revit-Durchbrüchen, IFC-Modellen der anderen und Prüfung im Viewer
+  (Checkliste in SHAREPOINT.md).
 
 ## Phase 11 – Archicad
 

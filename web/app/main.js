@@ -77,6 +77,8 @@ async function start() {
   allesZeichnen();
   zeigeHinweis("");
   setInterval(nachladen, NACHLADEN_MS);
+  $("abgleich").onclick = abgleichDialog;
+  abgleichZeigen();
 }
 
 function ordnerWaehlen() {
@@ -2069,11 +2071,75 @@ async function nachladen() {
       allesZeichnen();
       if (text !== null && $("k-text")) { $("k-text").value = text; $("k-text").focus(); }
     }
+    app.abgleichFehler = null;
   } catch (e) {
     console.warn("Nachladen fehlgeschlagen", e);
+    app.abgleichFehler = e.message || String(e);
   } finally {
     laedt = false;
+    abgleichZeigen();
   }
+}
+
+// ---------------------------------------------------------------- Abgleich mit dem Projektordner
+
+const ABGLEICH_ALT_MS = 60000;   // länger nichts gelesen → gelb
+
+/** Zustand des Abgleichs: ok / warten (Lücken, halbe Dateien, lange her) / fehler. */
+function abgleichStand() {
+  const a = app.ablage.abgleich();
+  const luecken = a.firmen.filter((f) => f.fehlend.length);
+  const alt = !a.zuletzt || Date.now() - Date.parse(a.zuletzt) > ABGLEICH_ALT_MS;
+  const stufe = app.abgleichFehler ? "fehler" : luecken.length || a.unvollstaendig.length || alt ? "warten" : "ok";
+  return { a, luecken, alt, stufe };
+}
+
+function abgleichZeigen() {
+  const k = $("abgleich");
+  if (!k || !app.ablage) return;
+  const { a, luecken, stufe } = abgleichStand();
+  const uhr = a.zuletzt ? new Date(a.zuletzt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–";
+  const fehlend = luecken.reduce((s, f) => s + f.fehlend.length, 0) + a.unvollstaendig.length;
+  k.className = `abgleich ${stufe}`;
+  k.querySelector("span").textContent = stufe === "fehler" ? "Ordner nicht erreichbar"
+    : fehlend ? `${fehlend} Eintr. unterwegs` : `abgeglichen ${uhr}`;
+  k.title = stufe === "fehler" ? `Lesen fehlgeschlagen: ${app.abgleichFehler}`
+    : fehlend ? `${fehlend} Einträge sind noch nicht vollständig angekommen (Synchronisierung läuft) – klicken für Details`
+      : `Zuletzt abgeglichen ${uhr} – alle Einträge vollständig. Klicken für Details`;
+}
+
+function abgleichDialog() {
+  const { a, stufe } = abgleichStand();
+  const de = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–");
+  const bereiche = (liste) => {   // [3,4,5,9] → "3–5, 9"
+    const teile = [];
+    for (let i = 0; i < liste.length; i++) {
+      let j = i;
+      while (j + 1 < liste.length && liste[j + 1] === liste[j] + 1) j++;
+      teile.push(i === j ? `${liste[i]}` : `${liste[i]}–${liste[j]}`);
+      i = j;
+    }
+    return teile.join(", ");
+  };
+  const d = dialog(`<h2>Abgleich mit dem Projektordner</h2>
+    <p class="p-klein">Ordner: <b>${esc(app.ablage.zugang.name)}</b> · zuletzt gelesen ${de(a.zuletzt)} · alle ${NACHLADEN_MS / 1000} s</p>
+    ${stufe === "fehler" ? `<div class="fehlermeldung">Der Ordner ist gerade nicht lesbar: ${esc(app.abgleichFehler)}</div>` : ""}
+    <table class="abgleich-tabelle"><thead><tr><th>Firma</th><th>Einträge</th><th>neuester</th><th>noch unterwegs</th></tr></thead>
+    <tbody>${a.firmen.map((f) => `<tr class="${f.fehlend.length ? "warten" : ""}"><td>${esc(f.firma)}${f.firma === app.absender.firma ? " (Sie)" : ""}</td>
+      <td>${f.anzahl}</td><td>${de(f.letzte)}</td>
+      <td>${f.fehlend.length ? `${f.fehlend.length} (Nr. ${esc(bereiche(f.fehlend))})` : "–"}</td></tr>`).join("")}</tbody></table>
+    ${a.unvollstaendig.length ? `<p class="p-klein">${a.unvollstaendig.length} Datei(en) sind noch nicht vollständig lesbar und werden beim nächsten Abgleich erneut versucht.</p>` : ""}
+    <div class="abgleich-hilfe p-klein">
+      <b>„noch unterwegs“</b>: Jede Firma nummeriert ihre Einträge fortlaufend. Fehlt eine Nummer, ist die Datei hier noch nicht
+      angekommen – meist synchronisiert OneDrive/SharePoint noch. Bleibt es dabei:
+      <ul><li>OneDrive-Symbol in der Taskleiste: Synchronisierung angehalten oder Fehler?</li>
+      <li>Projektordner im Explorer: Rechtsklick › <i>Immer auf diesem Gerät beibehalten</i>.</li>
+      <li>Bei der betreffenden Firma nachfragen, ob ihr OneDrive synchronisiert.</li></ul>
+      Eigene Einträge sind sofort gespeichert; ob OneDrive sie schon hochgeladen hat, zeigt das OneDrive-Symbol.
+    </div>
+    <div class="reihe"><button id="ab-jetzt">Jetzt abgleichen</button><button id="ab-zu">Schließen</button></div>`);
+  d.querySelector("#ab-zu").onclick = schliesseDialog;
+  d.querySelector("#ab-jetzt").onclick = async () => { await nachladen(); abgleichDialog(); };
 }
 
 // ---------------------------------------------------------------- Bedienelemente

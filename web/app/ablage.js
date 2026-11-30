@@ -113,6 +113,7 @@ export class Ablage {
     this.zugang = zugang;
     this._gelesen = new Set();
     this._ereignisse = [];
+    this._ids = new Set();
     this.unvollstaendig = new Set();
     this.verworfen = new Set();
     this._seq = new Map();
@@ -143,10 +144,33 @@ export class Ablage {
       const ordner = pfad.split("/")[1];
       if (!istGueltig(e) || ordnername(e.firma) !== ordner) { this.verworfen.add(pfad); return; }
       this._gelesen.add(pfad);
+      if (this._ids.has(e.id)) return;   // Konfliktkopie von OneDrive („…-PC-Name.json“): derselbe Eintrag
+      this._ids.add(e.id);
       this._ereignisse.push(e);
       neu.push(e);
     });
+    this.zuletzt = new Date().toISOString();
     return neu;
+  }
+
+  /**
+   * Wie vollständig ist der Ordner hier angekommen? – wie Ablage.abgleich (Python).
+   * Jede Firma nummeriert fortlaufend (seq ab 1); fehlt eine Nummer, ist die Datei (noch) nicht synchronisiert.
+   */
+  abgleich() {
+    const jeFirma = new Map();
+    for (const e of this._ereignisse) {
+      const f = jeFirma.get(e.firma) || { seqs: new Set(), letzte: "" };
+      f.seqs.add(e.seq);
+      if (e.zeit > f.letzte) f.letzte = e.zeit;
+      jeFirma.set(e.firma, f);
+    }
+    const firmen = [...jeFirma].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([firma, f]) => {
+      const hoechste = Math.max(...f.seqs), fehlend = [];
+      for (let i = 1; i <= hoechste; i++) if (!f.seqs.has(i)) fehlend.push(i);
+      return { firma, anzahl: f.seqs.size, letzte: f.letzte, fehlend };
+    });
+    return { zuletzt: this.zuletzt || null, unvollstaendig: [...this.unvollstaendig].sort(), firmen };
   }
 
   alle() { return sortiere(this._ereignisse); }
@@ -191,6 +215,7 @@ export class Ablage {
     await this.zugang.schreibe(pfad, JSON.stringify(e, null, 1));
     this._seq.set(absender.firma, seq);
     this._gelesen.add(pfad);
+    this._ids.add(e.id);
     this._ereignisse.push(e);
     return e;
   }

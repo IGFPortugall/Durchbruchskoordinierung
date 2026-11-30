@@ -58,6 +58,36 @@ class AblageTest(OrdnerTest):
         self.assertEqual(len(leser.lade_neue()), 1)
         self.assertNotIn(pfad, leser.unvollstaendig)
 
+    def test_abgleich_findet_luecken(self):
+        for t in "abc":
+            self.tga.schreibe("nachricht", "HLS:1", {"text": t})
+        self.arc.schreibe("nachricht", "HLS:1", {"text": "x"})
+        ordner = os.path.join(self.ordner, "ereignisse", "IGF")
+        zweite = [d for d in sorted(os.listdir(ordner)) if "_000002_" in d][0]
+        os.rename(os.path.join(ordner, zweite), os.path.join(ordner, zweite + ".tmp"))   # „noch nicht synchronisiert“
+        leser = Ablage(self.ordner)
+        self.assertIsNone(leser.abgleich()["zuletzt"])
+        leser.lade_neue()
+        a = leser.abgleich()
+        self.assertIsNotNone(a["zuletzt"])
+        firmen = dict((f["firma"], f) for f in a["firmen"])
+        self.assertEqual(firmen["IGF"]["fehlend"], [2])
+        self.assertEqual(firmen["IGF"]["anzahl"], 2)
+        self.assertEqual(firmen["Architekt XY"]["fehlend"], [])
+        os.rename(os.path.join(ordner, zweite + ".tmp"), os.path.join(ordner, zweite))   # jetzt angekommen
+        leser.lade_neue()
+        self.assertEqual([f["fehlend"] for f in leser.abgleich()["firmen"]], [[], []])
+
+    def test_konfliktkopie_zaehlt_einmal(self):
+        self.tga.schreibe("nachricht", "HLS:1", {"text": "a"})
+        ordner = os.path.join(self.ordner, "ereignisse", "IGF")
+        datei = os.listdir(ordner)[0]
+        with io.open(os.path.join(ordner, datei), encoding="utf-8") as q:
+            inhalt = q.read()
+        with io.open(os.path.join(ordner, datei[:-5] + "-LAPTOP.json"), "w", encoding="utf-8") as z:
+            z.write(inhalt)
+        self.assertEqual(len(self.leser().alle()), 1)
+
     def test_tmp_dateien_werden_ignoriert(self):
         self.tga.schreibe("nachricht", "HLS:1", {"text": "a"})
         ordner = os.path.join(self.ordner, "ereignisse", "IGF")
