@@ -1,6 +1,6 @@
 // Web-App: verbindet Ablage (Projektordner), Statuslogik und Viewer mit der Oberfläche.
 import { Ablage, HttpZugang, OrdnerZugang } from "./ablage.js";
-import { BLOCKIERT, FREIGABE, OFFEN, PFLICHT, Projekt, berechne } from "./kern.js";
+import { BLOCKIERT, FREIGABE, OFFEN, PFLICHT, Projekt, berechne, innerhalbToleranz } from "./kern.js";
 import { Viewer, klassenName, NAVIGATION, NAV_STANDARD } from "./viewer.js";
 import { THREE } from "./bibliotheken.js";
 
@@ -295,6 +295,134 @@ function modellDialog(datei) {
   };
 }
 
+// ---------------------------------------------------------------- Durchbrüche aus IFC (Prüfrunde)
+
+/** IFC: erst fragen, ob Modell oder Durchbrüche. FBX ist immer ein Modell. */
+function hochladeWahl(datei) {
+  if (!/\.ifc$/i.test(datei.name)) return modellDialog(datei);
+  const d = dialog(`<h2>IFC hochladen</h2>
+    <p class="p-klein"><b>${esc(datei.name)}</b> (${Math.round(datei.size / 1e5) / 10} MB) – was soll damit passieren?</p>
+    <div class="wahl">
+      <button id="w-modell"><b>Modell hochladen</b><span>zum Anschauen und Koordinieren – Architektur, Tragwerk, TGA …</span></button>
+      <button id="w-durch"><b>Durchbrüche hochladen (Prüfrunde)</b><span>Öffnungen und „Provision for Void“ aus der Datei werden als neue Runde zur Prüfung eingereicht</span></button>
+    </div>
+    <div class="reihe"><button id="w-abbrechen">Abbrechen</button></div>`);
+  d.querySelector("#w-abbrechen").onclick = schliesseDialog;
+  d.querySelector("#w-modell").onclick = () => modellDialog(datei);
+  d.querySelector("#w-durch").onclick = () => durchbruchDialog(datei);
+}
+
+/** Bisheriges Kürzel der eigenen Firma (Teil vor „:“ in den Objekt-IDs). */
+function eigenesKuerzel() {
+  const zaehler = new Map();
+  for (const o of app.zustand.objekte.values()) {
+    if (o.besitzer !== app.absender.firma) continue;
+    const k = o.id.split(":")[0];
+    zaehler.set(k, (zaehler.get(k) || 0) + 1);
+  }
+  return [...zaehler].sort((a, b) => b[1] - a[1])[0]?.[0]
+    || app.absender.firma.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "IFC";
+}
+
+async function durchbruchDialog(datei) {
+  const d = dialog(`<h2>Durchbrüche aus IFC</h2><p id="db-lauf" class="p-klein">Datei wird gelesen …</p>`);
+  let gelesen;
+  try {
+    const { durchbruecheLesen, objektdaten } = await import("./ifc_durchbrueche.js");
+    gelesen = await durchbruecheLesen(await datei.arrayBuffer(), (t) => { d.querySelector("#db-lauf").textContent = t; });
+    d.querySelector("#db-lauf").textContent = "Maße werden bestimmt …";
+    for (const k of gelesen.kandidaten) k.daten = await objektdaten(k, "", datei.name);
+  } catch (e) {
+    console.error(e);
+    d.innerHTML = `<h2>Durchbrüche aus IFC</h2><div class="fehlermeldung">Die Datei ließ sich nicht lesen: ${esc(e.message)}</div>
+      <div class="reihe"><button id="db-zu">Schließen</button></div>`;
+    d.querySelector("#db-zu").onclick = schliesseDialog;
+    return;
+  }
+  const { gruppen, kandidaten } = gelesen;
+  if (!kandidaten.length) {
+    d.innerHTML = `<h2>Durchbrüche aus IFC</h2>
+      <p>In <b>${esc(datei.name)}</b> gibt es keine Öffnungen (IfcOpeningElement ohne Tür/Fenster) und keine Platzhalter
+      (IfcBuildingElementProxy).${gelesen.ohneGeometrie ? ` ${gelesen.ohneGeometrie} Element(e) ohne Geometrie übersprungen.` : ""}</p>
+      <div class="reihe"><button id="db-zu">Schließen</button></div>`;
+    d.querySelector("#db-zu").onclick = schliesseDialog;
+    return;
+  }
+  const firma = app.absender.firma;
+  const meineStaende = [...new Set([...app.zustand.objekte.values()].filter((o) => o.besitzer === firma && o.stand).map((o) => o.stand))];
+  const rundenname = `Runde ${Object.keys(app.zustand.runden).length + 1}`;
+  d.innerHTML = `<h2>Durchbrüche aus IFC</h2>
+    <p class="p-klein"><b>${esc(datei.name)}</b>: ${kandidaten.length} mögliche Durchbrüche. Welche Gruppen sind Durchbrüche?
+      Vorausgewählt sind Öffnungen und Elemente mit „Provision for Void“ oder passendem Namen.</p>
+    <div class="db-gruppen">${gruppen.map((g, i) => `<label class="haken"><input type="checkbox" data-g="${i}" ${g.vorgewaehlt ? "checked" : ""}>
+      <span>${esc(g.schluessel)}</span><span class="zahl">${g.anzahl}</span></label>`).join("")}</div>
+    <label>Kürzel (Anfang der Durchbruch-IDs, gleich lassen für Folgerunden)<input id="db-kuerzel" value="${esc(eigenesKuerzel())}"></label>
+    <label>Stand – gleicher Name ersetzt den bisherigen Stand<input id="db-stand" list="db-staende" value="${esc(meineStaende[0] || datei.name.replace(/\.ifc$/i, ""))}">
+      <datalist id="db-staende">${meineStaende.map((s) => `<option value="${esc(s)}">`).join("")}</datalist></label>
+    <div class="zwei"><label>Name der Runde<input id="db-runde" value="${esc(rundenname)}"></label>
+      <label>Frist (optional)<input id="db-frist" type="date"></label></div>
+    <label class="haken"><input type="checkbox" id="db-modell"> Datei zusätzlich als Modell zeigen</label>
+    <div id="db-vorschau" class="db-vorschau"></div>
+    <div id="db-fehler" class="fehlermeldung"></div>
+    <div class="reihe"><button id="db-abbrechen">Abbrechen</button><button id="db-ok">Einreichen</button></div>`;
+  const wert = (id) => d.querySelector(id).value.trim();
+  const auswahl = () => {
+    const an = new Set([...d.querySelectorAll("[data-g]")].filter((c) => c.checked).map((c) => gruppen[+c.dataset.g].schluessel));
+    const kuerzel = wert("#db-kuerzel").toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const stand = wert("#db-stand");
+    const objekte = {}, art = { neu: 0, geaendert: 0, unveraendert: 0, fremd: 0 };
+    for (const k of kandidaten.filter((k) => an.has(k.schluessel))) {
+      const oid = `${kuerzel}:${k.guid}`;
+      const o = app.zustand.objekte.get(oid);
+      const daten = { ...k.daten, modell: kuerzel, nummer: o?.daten?.nummer || k.daten.nummer };
+      if (o && o.besitzer !== firma) { art.fremd++; continue; }
+      objekte[oid] = daten;
+      if (!o || !o.daten || o.geloescht) art.neu++;
+      else if (o.geometrieHash === daten.geometrie_hash || innerhalbToleranz(o.daten, daten, app.projekt.toleranzMm)) art.unveraendert++;
+      else art.geaendert++;
+    }
+    const entfallen = [...app.zustand.objekte.values()].filter((o) => o.besitzer === firma && (o.stand || "") === stand
+      && !o.geloescht && !o.entfaellt && !(o.id in objekte)).length;
+    return { kuerzel, stand, objekte, art, entfallen };
+  };
+  const vorschau = () => {
+    const a = auswahl();
+    d.querySelector("#db-vorschau").innerHTML = `${Object.keys(a.objekte).length} Durchbrüche: <b>${a.art.neu}</b> neu,
+      <b>${a.art.geaendert}</b> geändert, ${a.art.unveraendert} unverändert (Toleranz ${app.projekt.toleranzMm} mm)` +
+      (a.entfallen ? `, <b>${a.entfallen}</b> entfallen aus dem Stand „${esc(a.stand)}“` : "") +
+      (a.art.fremd ? `<br>${a.art.fremd} gehören einer anderen Firma und werden übersprungen.` : "");
+  };
+  d.querySelectorAll("[data-g], #db-kuerzel, #db-stand").forEach((el) => { el.oninput = vorschau; el.onchange = vorschau; });
+  vorschau();
+  d.querySelector("#db-abbrechen").onclick = schliesseDialog;
+  d.querySelector("#db-ok").onclick = async () => {
+    const fehler = (t) => { d.querySelector("#db-fehler").textContent = t; };
+    const a = auswahl();
+    if (!a.kuerzel) return fehler("Bitte ein Kürzel angeben.");
+    if (!a.stand) return fehler("Bitte einen Namen für den Stand angeben.");
+    if (!Object.keys(a.objekte).length && !confirm(`Keine Durchbrüche gewählt – den Stand „${a.stand}“ leer einreichen?`)) return;
+    d.querySelector("#db-ok").disabled = true;
+    try {
+      const runde = "R-" + new Date().toISOString().replace(/[-:.]/g, "").slice(0, 15);
+      await app.ablage.schreibe(app.absender, "pruefrunde_gestartet", null, {
+        runde, name: wert("#db-runde") || `Runde ${Object.keys(app.zustand.runden).length + 1}`,
+        frist: wert("#db-frist") || null, stand: a.stand });
+      await app.ablage.schreibe(app.absender, "stand_eingereicht", null, {
+        stand: a.stand, runde, mitglieder: Object.keys(a.objekte).sort(), objekte: a.objekte });
+      app.zustand = berechne(app.ablage.alle(), app.projekt);
+      allesZeichnen();
+      zeigeHinweis(`${wert("#db-runde")}: ${Object.keys(a.objekte).length} Durchbrüche aus ${datei.name} eingereicht ` +
+        `(${a.art.neu} neu, ${a.art.geaendert} geändert${a.entfallen ? `, ${a.entfallen} entfallen` : ""}).`);
+      if (d.querySelector("#db-modell").checked) modellDialog(datei);
+      else schliesseDialog();
+    } catch (e) {
+      console.error(e);
+      fehler("Einreichen fehlgeschlagen: " + e.message);
+      d.querySelector("#db-ok").disabled = false;
+    }
+  };
+}
+
 // ---------------------------------------------------------------- Projekt-Einstellungen
 
 const STUFEN = [["pflicht", "Pflicht"], ["info", "Info"], ["", "nicht beteiligt"]];
@@ -448,7 +576,7 @@ function schnitteZeichnen() {
     </div>`;
   };
   $("i-schnitte").innerHTML = (d.liste.length ? d.liste.map(zeile).join("") :
-    `<div class="leer">Noch kein Schnitt. Oben „+ Schnitt“ (auf eine Fläche klicken) oder „+ Box“.</div>`);
+    `<div class="leer">Noch kein Schnitt. „+ Schnitt“ (danach auf eine Fläche klicken) oder „+ Box“.</div>`);
   const liste = $("i-schnitte");
   liste.querySelectorAll("[data-s-an]").forEach((b) => b.onclick = () =>
     schnittAktivieren(b.dataset.sAn === schnittDaten().aktiv ? null : b.dataset.sAn));
@@ -617,6 +745,8 @@ function staendeAus() { return new Set(lokal("staende-aus-" + (app.projekt.name 
 
 function inhalteZeichnen() {
   if (!app.viewer) return;
+  rundenZeichnen();
+  farbenZeichnen();
   const v = app.viewer, ansicht = ansichtEinstellungen();
   // Modelle
   const alleModelle = Object.entries(app.zustand.modelle).sort(([a, x], [b, y]) =>
@@ -902,14 +1032,139 @@ async function zweiPunkteAusrichten(id) {
     (app.zustand.modelle[id]?.besitzer === app.absender.firma ? "„Für alle speichern“ übernimmt die Lage für alle." : ""));
 }
 
+// ---------------------------------------------------------------- Reiter der Seitenleiste
+
+/** Reiter links: Modelle · Prüflauf · Werkzeuge. Der gewählte bleibt im Browser gemerkt. */
+function reiterEinrichten() {
+  let gemerkt = null;
+  try { gemerkt = localStorage.getItem("dbk.reiter"); } catch { /* ohne Speicher */ }
+  for (const k of document.querySelectorAll(".reiter [data-reiter]")) k.onclick = () => reiterZeigen(k.dataset.reiter);
+  reiterZeigen(gemerkt || "modelle");
+}
+
+function reiterZeigen(name) {
+  if (!document.querySelector(`.r-seite[data-seite="${name}"]`)) name = "modelle";
+  for (const k of document.querySelectorAll(".reiter [data-reiter]")) {
+    k.classList.toggle("an", k.dataset.reiter === name);
+    k.setAttribute("aria-selected", k.dataset.reiter === name);
+  }
+  for (const s of document.querySelectorAll(".r-seite")) s.hidden = s.dataset.seite !== name;
+  try { localStorage.setItem("dbk.reiter", name); } catch { /* ohne Speicher */ }
+}
+
+// ---------------------------------------------------------------- Farben je Modell und Art
+
+const PALETTE = ["#2f6fdf", "#d6457a", "#16a394", "#8a5cf6", "#e08a1e", "#0e7490", "#b45309", "#4d7c0f", "#be123c", "#6366f1"];
+
+/** „Modell|Art“ – Art = Familie bzw. IFC-Typname (z. B. Durchbruch, Kernbohrung). */
+function farbSchluessel(o) {
+  const d = o.daten || {};
+  return `${d.modell || o.id.split(":")[0]}|${d.familie || d.kategorie || "Durchbruch"}`;
+}
+
+/** [[Schlüssel, Anzahl]] aller aktiven Durchbrüche, sortiert. */
+function farbGruppen() {
+  const m = new Map();
+  for (const o of app.zustand.objekte.values()) {
+    if (!o.daten || o.geloescht) continue;
+    const k = farbSchluessel(o);
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  return [...m].sort((a, b) => a[0].localeCompare(b[0], "de"));
+}
+
+function eigeneFarbe(k) {
+  const f = ansichtEinstellungen().farben || {};
+  if (f[k]) return f[k];
+  const i = farbGruppen().findIndex(([s]) => s === k);
+  return PALETTE[Math.max(0, i) % PALETTE.length];
+}
+
+/** Reiter „Prüflauf“ › Farben: Umschalter Status / eigene Farben, je Modell die Arten mit Farbwähler. */
+function farbenZeichnen() {
+  const modus = ansichtEinstellungen().farbModus === "eigen" ? "eigen" : "status";
+  for (const b of document.querySelectorAll("#farb-modus [data-modus]")) b.classList.toggle("an", b.dataset.modus === modus);
+  const liste = $("i-farben");
+  if (liste.contains(document.activeElement)) return;   // Farbwähler offen – nicht neu aufbauen
+  const gruppen = farbGruppen();
+  if (!gruppen.length) { liste.innerHTML = `<div class="p-klein">Noch keine Durchbrüche.</div>`; return; }
+  const jeModell = new Map();
+  for (const [k, n] of gruppen) {
+    const [modell, art] = k.split("|");
+    if (!jeModell.has(modell)) jeModell.set(modell, []);
+    jeModell.get(modell).push({ k, art, n });
+  }
+  liste.innerHTML = [...jeModell].map(([modell, arten]) => `<div class="farb-modell"><b>${esc(modell)}</b>
+    ${arten.map((a) => `<label class="farb-zeile" title="Farbe für „${esc(a.art)}“ im Modell ${esc(modell)}">
+      <input type="color" data-farbe="${esc(a.k)}" value="${eigeneFarbe(a.k)}">
+      <span>${esc(a.art)}</span><span class="zahl">${a.n}</span></label>`).join("")}</div>`).join("") +
+    `<button id="farben-zurueck" class="p-klein-knopf" title="Alle eigenen Farben auf die Vorgabe zurücksetzen">Farben zurücksetzen</button>`;
+  liste.classList.toggle("aus", modus !== "eigen");
+  for (const inp of liste.querySelectorAll("[data-farbe]")) {
+    const setzen = () => {
+      ansichtEinstellungen({ farben: { ...(ansichtEinstellungen().farben || {}), [inp.dataset.farbe]: inp.value } });
+      if (ansichtEinstellungen().farbModus !== "eigen") ansichtEinstellungen({ farbModus: "eigen" });
+      allesZeichnen();
+    };
+    inp.oninput = setzen;
+    inp.onchange = () => { setzen(); inp.blur(); farbenZeichnen(); };
+  }
+  $("farben-zurueck").onclick = () => { ansichtEinstellungen({ farben: {} }); allesZeichnen(); };
+}
+
+function farbModusEinrichten() {
+  for (const b of document.querySelectorAll("#farb-modus [data-modus]")) {
+    b.onclick = () => { ansichtEinstellungen({ farbModus: b.dataset.modus }); allesZeichnen(); };
+  }
+}
+
+/** Legende unten: Statusfarben oder die eigenen Farben der sichtbaren Arten. */
+function legendeZeichnen() {
+  const l = $("legende");
+  if (ansichtEinstellungen().farbModus !== "eigen") {
+    l.innerHTML = `<span><i style="background:#EF9F27"></i>In Prüfung</span><span><i style="background:#E24B4A"></i>Abgelehnt</span>
+      <span><i style="background:#639922"></i>Freigegeben</span>`;
+    return;
+  }
+  const g = farbGruppen();
+  l.innerHTML = g.slice(0, 8).map(([k]) => { const [m, a] = k.split("|"); return `<span><i style="background:${eigeneFarbe(k)}"></i>${esc(m)} · ${esc(a)}</span>`; }).join("")
+    + (g.length > 8 ? `<span>+ ${g.length - 8} weitere</span>` : "") + `<span><i style="background:#a1a1aa"></i>Entfällt</span>`;
+}
+
+/** Prüfrunden im Reiter „Prüflauf“: neueste zuerst, mit Stand, Anzahl und Frist. */
+function rundenZeichnen() {
+  const heute = new Date().toISOString().slice(0, 10);
+  const runden = Object.entries(app.zustand.runden)
+    .sort((a, b) => String(b[1].eingereicht || b[1].gestartet || "").localeCompare(String(a[1].eingereicht || a[1].gestartet || "")));
+  $("i-runden").innerHTML = runden.length ? runden.map(([, r]) => {
+    const frist = r.frist ? `<span class="${r.frist < heute ? "ueberfaellig" : ""}">Frist ${esc(new Date(r.frist).toLocaleDateString("de-DE"))}</span>` : "";
+    const wann = r.eingereicht || r.gestartet;
+    return `<div class="runde"><b>${esc(r.name || "Runde")}</b>
+      <div class="p-klein">${[r.stand ? `Stand „${esc(r.stand)}“` : "", r.anzahl != null ? `${r.anzahl} Durchbrüche` : "",
+        r.entfallen ? `${r.entfallen} entfallen` : ""].filter(Boolean).join(" · ")}</div>
+      <div class="p-klein">${[esc(r.person || r.firma || ""), wann ? esc(zeit(wann)) : "", frist].filter(Boolean).join(" · ")}</div></div>`;
+  }).join("") : `<div class="p-klein">Noch keine Prüfrunde.</div>`;
+}
+
 /** Ablagefeld „+ Modell laden“: Klick oder Ziehen und Ablegen. */
 function ladenFeld() {
   const feld = $("i-laden"), eingabe = $("i-datei");
   const nimm = (datei) => {
     if (!datei) return;
     if (!/\.(ifc|fbx)$/i.test(datei.name)) { zeigeHinweis("Bitte eine IFC- oder FBX-Datei wählen."); return; }
-    modellDialog(datei);
+    hochladeWahl(datei);
   };
+  const dFeld = $("i-durch"), dEingabe = $("i-durch-datei");
+  const dNimm = (datei) => {
+    if (!datei) return;
+    if (!/\.ifc$/i.test(datei.name)) { zeigeHinweis("Bitte eine IFC-Datei wählen."); return; }
+    durchbruchDialog(datei);
+  };
+  dEingabe.onchange = () => { dNimm(dEingabe.files[0]); dEingabe.value = ""; };
+  dFeld.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dEingabe.click(); } };
+  dFeld.ondragover = (e) => { e.preventDefault(); dFeld.classList.add("ueber"); };
+  dFeld.ondragleave = () => dFeld.classList.remove("ueber");
+  dFeld.ondrop = (e) => { e.preventDefault(); dFeld.classList.remove("ueber"); dNimm(e.dataTransfer.files[0]); };
   eingabe.onchange = () => { nimm(eingabe.files[0]); eingabe.value = ""; };
   feld.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); eingabe.click(); } };
   feld.ondragover = (e) => { e.preventDefault(); feld.classList.add("ueber"); };
@@ -976,6 +1231,76 @@ function wirtText(d) {
     w.tragend ? "tragend" : w.tragend === false ? "nicht tragend" : ""].filter(Boolean).join(" ");
 }
 
+/** Prüfstand eines Durchbruchs als Texte – dieselben Werte wie die DBK-Parameter in Revit (rueckfluss.werte). */
+function pruefWerte(o) {
+  const z = app.zustand, p = app.projekt;
+  const gs = z.gesamtstatus(o.id);
+  const status = o.entfaellt ? "Entfällt" : gs.status === "in_pruefung" ? "In Prüfung" : (p.statusDef(gs.status)?.name || gs.status);
+  let gueltig = Object.keys(gs.rollen).map((r) => o.gueltigeEntscheidung(r)).filter(Boolean);
+  if (gs.wirkung === BLOCKIERT) gueltig = gueltig.filter((e) => p.wirkung(e.daten.wert) === BLOCKIERT);
+  const reihe = (e) => `${e.zeit}|${e.firma}|${String(e.seq).padStart(9, "0")}`;
+  const ent = gueltig.sort((a, b) => reihe(a).localeCompare(reihe(b))).at(-1);
+  const letzter = [...o.verlauf].reverse().find((e) => e.daten?.kommentar || e.daten?.text);
+  const rolle = ent && (p.rollen.find((r) => r.id === ent.rolle)?.name || ent.rolle);
+  return {
+    Status: status,
+    Kommentar: letzter ? (letzter.daten.kommentar || letzter.daten.text) : "",
+    Datum: ent ? new Date(ent.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "",
+    Entschieden_Rolle: rolle || "",
+    Entschieden_Person: ent ? `${ent.name} (${ent.firma})` : "",
+    Stand: o.stand || "",
+    Runde: (o.runden.at(-1) && z.runden[o.runden.at(-1)]?.name) || "",
+    Frist: fristVon(o) || "",
+  };
+}
+
+function herunterladen(name, inhalt, typ = "application/octet-stream") {
+  const url = URL.createObjectURL(new Blob([inhalt], { type: typ }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Ausgaben: Durchbrüche als IFC (weitere Formate folgen in Phase 8). */
+function ausgabeDialog() {
+  const aus = staendeAus();
+  const alle = eintraege().filter((e) => !aus.has(e.o.stand || OHNE_STAND) && e.o.daten?.geometrie);
+  const sichtbar = gefiltert(alle);
+  const d = dialog(`<h2>Ausgabe</h2>
+    <label>Welche Durchbrüche?<select id="a-umfang">
+      <option value="filter">Wie in der Liste gefiltert (${sichtbar.length})</option>
+      <option value="alle" ${sichtbar.length ? "" : "selected"}>Alle sichtbaren Stände (${alle.length})</option></select></label>
+    <label class="haken"><input type="checkbox" id="a-entfallen"> Entfallene mit ausgeben</label>
+    <div class="wahl">
+      <button id="a-ifc"><b>Durchbrüche als IFC</b><span>IFC4 „Provision for Void“ mit Maßen und Prüfstatus (Eigenschaftssatz DBK_Pruefung) –
+        für Archicad, Allplan und andere</span></button>
+    </div>
+    <div id="a-fehler" class="fehlermeldung"></div>
+    <div class="reihe"><button id="a-zu">Schließen</button></div>`);
+  d.querySelector("#a-zu").onclick = schliesseDialog;
+  d.querySelector("#a-ifc").onclick = async () => {
+    const auswahl = (d.querySelector("#a-umfang").value === "alle" ? alle : sichtbar)
+      .filter((e) => d.querySelector("#a-entfallen").checked || !e.o.entfaellt);
+    if (!auswahl.length) { d.querySelector("#a-fehler").textContent = "Keine Durchbrüche in der Auswahl."; return; }
+    try {
+      const { durchbruecheAlsIfc } = await import("./ifc_export.js");
+      const geschosse = (app.viewer.ebenen || []).filter((g) => g.name && Number.isFinite(g.y))
+        .map((g) => ({ name: g.name, hoehe_mm: Math.round(g.y * 1000 - app.viewer.versatz[2]) }));
+      const text = await durchbruecheAlsIfc(auswahl.map((e) => ({ id: e.id, o: e.o, werte: pruefWerte(e.o) })),
+        { projekt: app.projekt.name || "Projekt", firma: app.absender.firma, geschosse });
+      const datum = new Date().toISOString().slice(0, 10);
+      herunterladen(`Durchbrueche_${datum}.ifc`, text, "application/x-step");
+      zeigeHinweis(`${auswahl.length} Durchbrüche als IFC ausgegeben.`);
+      schliesseDialog();
+    } catch (e) {
+      console.error(e);
+      d.querySelector("#a-fehler").textContent = "Ausgabe fehlgeschlagen: " + e.message;
+    }
+  };
+}
+
 // ---------------------------------------------------------------- Zeichnen
 
 function allesZeichnen() {
@@ -1022,7 +1347,10 @@ function allesZeichnen() {
   });
   for (const id of [...app.mehrfach]) if (!app.zustand.objekte.has(id)) app.mehrfach.delete(id);
 
-  app.viewer.setzeObjekte(alle.map((e) => ({ id: e.id, daten: e.o.daten, wirkung: e.o.entfaellt ? "entfaellt" : e.gs.wirkung, sichtbar: ids.has(e.id) })));
+  const eigen = ansichtEinstellungen().farbModus === "eigen";
+  app.viewer.setzeObjekte(alle.map((e) => ({ id: e.id, daten: e.o.daten, wirkung: e.o.entfaellt ? "entfaellt" : e.gs.wirkung,
+    sichtbar: ids.has(e.id), farbe: eigen ? parseInt(eigeneFarbe(farbSchluessel(e.o)).slice(1), 16) : undefined })));
+  legendeZeichnen();
   app.viewer.waehle(app.auswahl);
   mehrfachZeigen();
   detailZeichnen();
@@ -1365,14 +1693,10 @@ function bedienelemente() {
     app.offenerSchnitt = s.id;
     schnitteZeichnen();
   };
-  $("schnitt-ebene").onclick = neuerSchnitt;
-  $("schnitt-box").onclick = neueBox;
   $("sp-ebene").onclick = neuerSchnitt;
   $("sp-box").onclick = neueBox;
-  $("wk-schnitte").onclick = () => {
-    $("schnitt-pop").hidden = !$("schnitt-pop").hidden;
-    $("wk-schnitte").classList.toggle("an", !$("schnitt-pop").hidden);
-  };
+  reiterEinrichten();
+  farbModusEinrichten();
   $("sp-auto").checked = ansichtEinstellungen().autoBox !== false;
   $("sp-auto").onchange = () => {
     ansichtEinstellungen({ autoBox: $("sp-auto").checked });
@@ -1391,6 +1715,7 @@ function bedienelemente() {
   ladenFeld();
   $("einstellungen").onclick = panelUmschalten;
   $("projekt-einstellungen").onclick = projektEinstellungen;
+  $("ausgabe").onclick = ausgabeDialog;
   $("alles").onclick = () => app.viewer.allesZeigen();
   hinweisModus();
 }

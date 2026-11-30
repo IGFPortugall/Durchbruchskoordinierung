@@ -37,7 +37,15 @@ Bedienung:
 - **3D / Grundriss** oben umschalten; Auswahl und Ausschnitt bleiben erhalten.
 - **Geschoss** wählen: im 3D werden höhere Geschosse ausgeblendet, im Grundriss wird 1,00 m über OKFF geschnitten.
 - **Klick auf einen Durchbruch** (Liste oder Modell): Schnittbox mit **2 m** Abstand darum (abschaltbar unter „Schnitte“).
-- **Werkzeuge unten links im 3D-Fenster**:
+- **Seitenleiste links mit drei Reitern** (der zuletzt gewählte bleibt gemerkt):
+  - **Modelle** – Modelle und Pläne (2D), je mit dem Auge schaltbar; „+ Modell laden“.
+  - **Prüflauf** – Durchbruch-Stände (ein-/ausblenden, zurückziehen), **Farben im Modell**, Prüfrunden (neueste
+    zuerst, mit Stand, Anzahl, Frist – überfällig rot) und „+ Durchbrüche aus IFC“.
+    Farben: *nach Status* (Standard) oder *eigene Farben* – je Modell eine Farbe pro Art (Familie bzw. IFC-Typ, z. B.
+    Durchbruch, Kernbohrung) per Farbwähler; die Legende unten zeigt sie an, Entfallene bleiben grau. Gilt im eigenen
+    Browser.
+  - **Werkzeuge** – Schnitte, Messen, Röntgen (siehe unten).
+- **Werkzeuge** (Reiter „Werkzeuge“):
   - **Schnitte** – „+ Schnitt“ (auf eine Fläche klicken, Ebene am Pfeil ziehen) oder „+ Box“. Jeder Schnitt hat
     einen Namen (Doppelklick: umbenennen), Box-Seiten per Regler, Ebene umdrehbar. Oben im Auswahlfeld
     zwischen den Schnitten **umschalten**; es ist immer höchstens einer aktiv.
@@ -54,7 +62,7 @@ Bedienung:
   vorbei und noch nicht entschieden, steht „überfällig“ (rot) am Durchbruch.
 - **Sammelprüfung**: Strg-Klick in Liste oder 3D wählt mehrere Durchbrüche; rechts „n ausgewählt“ mit Alle
   freigeben / Alle ablehnen / weitere Status / Kommentar senden. Jeder bekommt seine eigene Entscheidung.
-- **Seitenleiste links**: Modelle, Pläne (2D) und Durchbruch-Stände – je mit dem Auge schaltbar.
+- **Modelle und Stände** (Reiter „Modelle“ bzw. „Prüflauf“): je mit dem Auge schaltbar.
   Je Stand zeigen farbige Zahlen, wie viele in Prüfung, abgelehnt oder frei sind (Klick filtert).
   ⌖ am Modell: Kategorien, „bei mir nicht laden“ und **Ausrichten**: am genauesten **mit Punkten** – denselben
   Punkt (Gebäudeecke, Achsschnitt) erst im Modell, dann im Referenzmodell anklicken (rastet auf Ecken ein),
@@ -64,7 +72,15 @@ Bedienung:
   (Zehntausende Bauteile → wenige Dutzend Körper); angeklickte Bauteile zeigen trotzdem ihre Revit-Eigenschaften.
   Beim ersten Öffnen legt der Viewer daneben eine kompakte Fassung `<Hash>.dbkg` ab (etwa ein Zehntel der
   Größe); alle späteren Öffnungen laden in Sekunden.
-- **+ Modell laden** (gestricheltes Feld unten links): IFC oder FBX anklicken oder hineinziehen – liegt danach für alle im Projektordner.
+- **+ Modell laden** (Reiter „Modelle“) bzw. **+ Durchbrüche aus IFC** (Reiter „Prüflauf“): IFC oder FBX anklicken oder hineinziehen.
+  Bei IFC fragt der Viewer: **Modell hochladen** (liegt danach für alle im Projektordner) oder
+  **Durchbrüche hochladen (Prüfrunde)** – für alle ohne Revit-Werkzeug (Archicad, Allplan, …): Öffnungen
+  (`IfcOpeningElement` ohne Tür/Fenster) und Platzhalter (`IfcBuildingElementProxy`, „Provision for Void“), gruppiert
+  nach Typ zum An-/Abwählen; Kürzel, Stand, Rundenname und Frist wählbar. Vorschau zeigt neu / geändert / unverändert
+  (Toleranz) / entfallen. Gleicher Stand und gleiches Kürzel bei der nächsten Datei = Folgerunde.
+- **Ausgabe ↓** (oben): Durchbrüche als **IFC4** („Provision for Void“, Maße in `Pset_ProvisionForVoid`, Prüfstand im
+  Eigenschaftssatz `DBK_Pruefung`: Status, Kommentar, Datum, Rolle, Person, Stand, Runde, Frist) – zum Einlesen in
+  Archicad, Allplan & Co. Feste GlobalIds: dieselben Durchbrüche behalten bei jedem Export ihre ID.
 - Rechts die Durchbruch-Liste (Standard: „Wartet auf mich“), darunter Details mit Freigaben, Verlauf und Chat.
 - Neue Einträge anderer Parteien erscheinen automatisch (alle 5 Sekunden).
 
@@ -85,7 +101,7 @@ Zwei Knöpfe:
 | Reiter | Was passiert |
 |---|---|
 | **Projekt** | Projektordner wählen – damit ist das Projekt bestimmt (legt bei Bedarf ein neues an). Dazu Name, Firma, Rolle, Modellkürzel. Einmal je Revit-Modell – die Zuordnung steht danach im Modell, jedes Fenster zeigt das Projekt an. Geschosse ermittelt das Werkzeug aus den Ebenen |
-| **Ansichten** | Was im Viewer zu sehen ist. **3D**: je Zeile eine 3D-Ansicht, Name im Viewer, Format (FBX schnell / IFC mit Eigenschaften), Verknüpfungen (*Modell + Verknüpfungen einzeln*, *Alles in einem Modell*, *Nur dieses Modell*). **2D**: Grundrisse und Schnitte mit allen Beschriftungen als Bild – im Viewer passgenau über dem Modell. Unveränderte Ansichten werden übersprungen |
+| **Ansichten** | Was im Viewer zu sehen ist. **3D**: je Zeile eine 3D-Ansicht, Name im Viewer, Format (**IFC** Standard, mit Eigenschaften / FBX schnell), Verknüpfungen (*Modell + Verknüpfungen einzeln* – das eigene Modell im gewählten Format, Verknüpfungen immer als FBX; *Alles in einem Modell* – nur FBX; *Nur dieses Modell*). **2D**: Grundrisse und Schnitte mit allen Beschriftungen als Bild – im Viewer passgenau über dem Modell. Unveränderte Ansichten werden übersprungen |
 | **Durchbrüche** (TGA, ELT, Labor) | Links: welche Familien/Typen Durchbrüche sind. Rechts: ein **Stand** = Name + **3D-Ansicht** (z. B. „EG Rohbau“). Was von diesen Familien in der Ansicht sichtbar ist, gehört dazu – je Durchbruch markiert als neu, geändert, unverändert, entfällt. „Ansicht anlegen“ erzeugt „DBK Stand – Name“ |
 | **Einreichen** | Den ganzen Stand als Momentaufnahme einreichen: Neues und Geändertes geht in die Prüfung, Unverändertes bleibt mit seinen Entscheidungen, was fehlt, fällt heraus. „Stand zurückziehen“ entfernt ihn für alle. Im Viewer lässt sich jeder Stand einzeln ein-/ausblenden und (von der eigenen Firma) zurückziehen |
 

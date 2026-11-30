@@ -72,7 +72,13 @@ def speichern(einst, exporte):
 
 def neu(ansicht, name):
     return {"id": uuid.uuid4().hex[:8], "ansicht": ansicht, "name": name, "inhalt": JE_LINK,
-            "format": aktionen.FBX, "aktiv": True}
+            "format": aktionen.IFC, "aktiv": True}
+
+
+def format_fuer(x, z):
+    """IFC gilt für das eigene Modell; Verknüpfungen gehen immer als FBX (mit Revit-Eigenschaften)."""
+    fmt = x.get("format") or aktionen.FBX
+    return fmt if z.get("eigen") else aktionen.FBX
 
 
 def ansichten_3d(doc):
@@ -313,12 +319,13 @@ class Ansichten(object):
         fmt = ComboBox()
         fmt.ItemsSource = [f.upper() for f in FORMATE]
         fmt.SelectedIndex = FORMATE.index(x.get("format") or aktionen.FBX)
-        fmt.ToolTip = "FBX: schnell. IFC: mit Eigenschaftssätzen, langsam – nur für „Nur dieses Modell“."
+        fmt.ToolTip = ("IFC (Standard): mit Eigenschaftssätzen, auch für Archicad/Allplan lesbar. FBX: schneller.\n"
+                       "Verknüpfungen gehen immer als FBX.")
         fmt.SelectionChanged += lambda s, a: self._setzen(x, "format", FORMATE[s.SelectedIndex], neu_zeichnen=True)
         platz(fmt, 4)
-        if (x.get("format") == aktionen.IFC) and (x.get("inhalt") or EIGEN) != EIGEN:
+        if (x.get("format") == aktionen.IFC) and (x.get("inhalt") or EIGEN) == ALLES:
             fmt.BorderBrush = ROT
-            fmt.ToolTip = "IFC geht nur mit „Nur dieses Modell“ – bitte FBX wählen."
+            fmt.ToolTip = "„Alles in einem Modell“ geht nur als FBX – bitte FBX oder „Verknüpfungen einzeln“ wählen."
         return rahmen
 
     def _plan_zeile(self, x):
@@ -384,9 +391,9 @@ class Ansichten(object):
         if not aktiv and not plaene:
             self.f.melden("Keine Zeile angehakt.", fehler=True)
             return
-        falsch = [x["name"] for x in aktiv if x.get("format") == aktionen.IFC and (x.get("inhalt") or EIGEN) != EIGEN]
+        falsch = [x["name"] for x in aktiv if x.get("format") == aktionen.IFC and (x.get("inhalt") or EIGEN) == ALLES]
         if falsch:
-            self.f.melden("IFC geht nur mit „Nur dieses Modell“: %s" % ", ".join(falsch), fehler=True)
+            self.f.melden("„Alles in einem Modell“ geht nur als FBX: %s" % ", ".join(falsch), fehler=True)
             return
         erzwingen = bool(self.f.a_erzwingen.IsChecked)
         ohne_durch = bool(self.f.a_ohne_durch.IsChecked)
@@ -415,7 +422,7 @@ class Ansichten(object):
             schritte = []
             for art, x, v, z in arbeit:
                 if art == "3d":
-                    schritte += ["%s: Bauteile sammeln" % z["name"], "%s: %s-Export durch Revit" % (z["name"], x["format"].upper()),
+                    schritte += ["%s: Bauteile sammeln" % z["name"], "%s: %s-Export durch Revit" % (z["name"], format_fuer(x, z).upper()),
                                  "%s: in den Projektordner kopieren" % z["name"]]
                 else:
                     schritte += ["Plan %s: Bild aus Revit" % z["name"], "Plan %s: in den Projektordner" % z["name"]]
@@ -447,7 +454,8 @@ class Ansichten(object):
 
     def _modell_exportieren(self, doc, einst, pruefset, x, v, z, fs, s0, erzwingen, ohne_durch, fertig, uebersprungen):
         version = version_mit_links(doc, z["links"]) if z["eigen"] else version_mit_links(z["links"][0].GetLinkDocument(), [])
-        konfig = json.dumps([x["ansicht"], x.get("inhalt"), x["format"], z["kuerzel"],
+        fmt = format_fuer(x, z)
+        konfig = json.dumps([x["ansicht"], x.get("inhalt"), fmt, z["kuerzel"],
                              ohne_durch if z["eigen"] else None, aktionen.FBX_DETAIL])
         weglassen = pruefset if (z["eigen"] and ohne_durch) else None
         stand = (x.get("letzte") or {}).get("stand", {}).get(z["kuerzel"])
@@ -463,19 +471,19 @@ class Ansichten(object):
         for l in z["links"]:
             fs.detail("Verknüpfung %s …" % link_titel(l))
             teile.append(aktionen.link_infos(doc, v, l, fortschritt=lambda a, b: fs.menge(a, b, "Bauteile")))
-        zusatz = aktionen.infos_vereinen(teile) if x["format"] == aktionen.FBX else None
+        zusatz = aktionen.infos_vereinen(teile) if fmt == aktionen.FBX else None
         fs.schritt(s0 + 1, "Revit exportiert – das kann einige Minuten dauern. Revit reagiert so lange nicht.")
         tmp = tempfile.mkdtemp(prefix="dbk_export_")
         try:
             start = time.time()
-            if x["format"] == aktionen.FBX:
+            if fmt == aktionen.FBX:
                 pfad = aktionen.fbx_aus_ansicht(doc, v, tmp, "export.fbx", weglassen, verstecken=z["verstecken"])
             else:
                 pfad = aktionen.ifc_aus_ansicht(doc, v, tmp, "export.ifc", weglassen, verstecken=z["verstecken"])
             dauer = int(time.time() - start)
             fs.schritt(s0 + 2, "%.0f MB in %d:%02d min exportiert" % (os.path.getsize(pfad) / 1e6, dauer // 60, dauer % 60))
             quelle = "%s (%s)" % (doc.Title, v.Name) if z["eigen"] else link_titel(z["links"][0])
-            aktionen.datei_veroeffentlichen(doc, einst, pfad, z["kuerzel"], quelle, x["format"],
+            aktionen.datei_veroeffentlichen(doc, einst, pfad, z["kuerzel"], quelle, fmt,
                                             geschosse=pruefset.get("geschosse"), zusatz=zusatz,
                                             version=version, name=z["name"],
                                             fortschritt=lambda a, b: fs.menge(a, b, "MB"))

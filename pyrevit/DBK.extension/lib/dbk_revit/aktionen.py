@@ -211,9 +211,9 @@ FBX, IFC = "fbx", "ifc"
 FBX_DETAIL = 4   # Revit-Detailstufe 0–15; höher = rundere Rohre, aber viel größere Dateien (TGA-Modell: ~0,5 GB bei 4)
 FORMAT_TEXT = {
     FBX: "FBX – schnell (Revit-eigener 3D-Export). Geometrie plus Kategorie, Familie, Typ, Ebene, System und "
-         "Größe aus Revit. Empfohlen für Trassen, Kanäle und Rohre.",
-    IFC: "IFC – langsam, dafür mit allen IFC-Eigenschaftssätzen (Psets). Sinnvoll, wenn andere Programme das "
-         "Modell weiterverwenden sollen.",
+         "Größe aus Revit. Gut für sehr große TGA-Modelle; Verknüpfungen gehen immer als FBX.",
+    IFC: "IFC (Standard) – mit allen IFC-Eigenschaftssätzen (Psets), auch für Archicad/Allplan lesbar. "
+         "Langsamer als FBX; bei „Verknüpfungen einzeln“ geht nur das eigene Modell als IFC.",
 }
 
 

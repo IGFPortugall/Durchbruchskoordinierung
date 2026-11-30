@@ -5,7 +5,7 @@
 <h1>Abgleich Statuslogik Python ↔ JavaScript</h1>
 <div id="aus">läuft …</div>
 <script type="module">
-import { Projekt, berechne, istGueltig, ordnername } from "../app/kern.js";
+import { Projekt, berechne, istGueltig, ordnername, geometrieHash } from "../app/kern.js";
 
 function kanon(x) {
   if (Array.isArray(x)) return x.map(kanon);
@@ -44,6 +44,7 @@ for (const [szenario, s] of Object.entries(fx.szenarien)) {
   pruefe(`${szenario}: Runden`, Object.fromEntries(Object.entries(z.runden).map(([r, d]) =>
     [r, Object.fromEntries(["stand", "anzahl", "entfallen", "person"].map((k) => [k, d[k] ?? null]))])), e.runden_info);
 }
+for (const [i, h] of (fx.hashes || []).entries()) pruefe(`geometrie_hash Beispiel ${i + 1}`, await geometrieHash(h.geometrie), h.hash);
 pruefe("ordnername", ["Architekt XY", "IGF", "Büro/Müller & Co."].map(ordnername), ["Architekt_XY", "IGF", "Büro_Müller_Co"]);
 
 document.getElementById("aus").innerHTML =

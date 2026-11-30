@@ -1,4 +1,78 @@
 {
+ "hashes": [
+  {
+   "geometrie": {
+    "form": "rechteck",
+    "masse": {
+     "breite": 400,
+     "hoehe": 300,
+     "tiefe": 250
+    },
+    "max": [
+     400,
+     250,
+     300
+    ],
+    "min": [
+     0,
+     0,
+     0
+    ]
+   },
+   "hash": "dd79c721607d2edd"
+  },
+  {
+   "geometrie": {
+    "form": "rund",
+    "masse": {
+     "durchmesser": 12.5
+    },
+    "max": [
+     -2.5,
+     17.5,
+     1002.4
+    ],
+    "min": [
+     -12.5,
+     7.5,
+     2.5
+    ]
+   },
+   "hash": "7504517bb2108bbb"
+  },
+  {
+   "geometrie": {
+    "form": "",
+    "masse": {},
+    "max": [
+     1634.2,
+     -9626.49,
+     300
+    ],
+    "min": [
+     1234.567,
+     -9876.5,
+     0.01
+    ]
+   },
+   "hash": "ab13acc79f964b4d"
+  },
+  {
+   "geometrie": {
+    "max": [
+     27.5,
+     37.5,
+     -12.5
+    ],
+    "min": [
+     22.5,
+     32.5,
+     -17.5
+    ]
+   },
+   "hash": "def6a32ff750e1c4"
+  }
+ ],
  "szenarien": {
   "demo": {
    "ereignisse": [
@@ -30,7 +104,7 @@
       "stand": "2026-11-10"
      },
      "firma": "Architekt XY",
-     "id": "78f6bf1a08194342a61165788d339d5f",
+     "id": "016316c32b9e417fb65ab93670349f91",
      "name": "A. Klein",
      "objekt": null,
      "rolle": "ARC",
@@ -48,7 +122,7 @@
       "stand": "2026-11-10"
      },
      "firma": "Tragwerk Z",
-     "id": "5769d2d95cd4413cac848cd512361e3c",
+     "id": "161d0bc7a44f4b1c8ea9305d9f40d457",
      "name": "M. Weber",
      "objekt": null,
      "rolle": "TWP",
@@ -64,7 +138,7 @@
       "runde": "R1"
      },
      "firma": "IGF",
-     "id": "826678b12004443fa5d37e21f5bb2a5b",
+     "id": "3045eb88aaaf43198cbebaf5e860a9cc",
      "name": "T. Planer",
      "objekt": null,
      "rolle": "TGA",
@@ -115,7 +189,7 @@
       "stand": "EG Rohbau"
      },
      "firma": "IGF",
-     "id": "a1a5eeeb465245e6af42b2c2da4dabc0",
+     "id": "990bba63d16f44669f0be8df6df1a8c6",
      "name": "T. Planer",
      "objekt": "HLS:db-0001",
      "rolle": "TGA",
@@ -166,7 +240,7 @@
       "stand": "EG Rohbau"
      },
      "firma": "IGF",
-     "id": "232d7ef111854aea8293724e6f6b3c24",
+     "id": "7246f9fdffdd4f52a3166164282ef662",
      "name": "T. Planer",
      "objekt": "HLS:db-0002",
      "rolle": "TGA",
@@ -216,7 +290,7 @@
       "stand": "EG Rohbau"
      },
      "firma": "IGF",
-     "id": "6de77638edb947ccaf9332c515c3b267",
+     "id": "8f4a21fdf19c40c080e9f654ccbac6cd",
      "name": "T. Planer",
      "objekt": "HLS:db-0003",
      "rolle": "TGA",
@@ -267,7 +341,7 @@
       "stand": "EG Rohbau"
      },
      "firma": "IGF",
-     "id": "3876870e850c41d0bcaab811b465e001",
+     "id": "e7cdaa03da0c4ccd87ef0b6be473e597",
      "name": "T. Planer",
      "objekt": "HLS:db-0004",
      "rolle": "TGA",
@@ -318,7 +392,7 @@
       "stand": "EG Rohbau"
      },
      "firma": "IGF",
-     "id": "c0e8e2981c4243cebcacdd5c1ecc4043",
+     "id": "c98c3715641141128560512016011b73",
      "name": "T. Planer",
      "objekt": "HLS:db-0005",
      "rolle": "TGA",
@@ -369,7 +443,7 @@
       "stand": "Obergeschosse"
      },
      "firma": "IGF",
-     "id": "268d57d8c79948c197b5b7974aa2e58f",
+     "id": "10df6504204d4b90be79574c95325f86",
      "name": "T. Planer",
      "objekt": "HLS:db-0006",
      "rolle": "TGA",
@@ -420,7 +494,7 @@
       "stand": "Obergeschosse"
      },
      "firma": "IGF",
-     "id": "0c8c6fd52832460c92c208e5b7a6a1eb",
+     "id": "2f94e8367d294708a61c557d5ca28400",
      "name": "T. Planer",
      "objekt": "HLS:db-0007",
      "rolle": "TGA",
@@ -471,7 +545,7 @@
       "stand": "Obergeschosse"
      },
      "firma": "IGF",
-     "id": "2cc441a56a1b4152a33d36003cc14a9b",
+     "id": "2e1dc11ceef34270b986a0284711648e",
      "name": "S. Elektra",
      "objekt": "ELT:db-0101",
      "rolle": "ELT",
@@ -491,7 +565,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "866a07e6d9e543b5b32bccd828ea566d",
+     "id": "0a285b3fab5a48ee9829b7d143b8629d",
      "name": "A. Klein",
      "objekt": "HLS:db-0001",
      "rolle": "ARC",
@@ -511,7 +585,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "cf52fb9a9563497fb9b9bf4c02668f08",
+     "id": "69defdc37e8545f98eac35e67132bf81",
      "name": "A. Klein",
      "objekt": "HLS:db-0004",
      "rolle": "ARC",
@@ -531,7 +605,7 @@
       "wert": "zurueckgestellt"
      },
      "firma": "Architekt XY",
-     "id": "6a4c088c59874b39a492174e1831e135",
+     "id": "52cf4932f3584dd2b22a9e5e14a5d8f8",
      "name": "A. Klein",
      "objekt": "HLS:db-0006",
      "rolle": "ARC",
@@ -551,7 +625,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "e1c1abd2c35f4478a9a2d1b90ed290c9",
+     "id": "5cbb3aa9dd024d8b9f593d5ccbac74e8",
      "name": "A. Klein",
      "objekt": "ELT:db-0101",
      "rolle": "ARC",
@@ -571,7 +645,7 @@
       "wert": "freigegeben"
      },
      "firma": "Tragwerk Z",
-     "id": "5b3d7d23dc67406b98fa7f0684c27dcc",
+     "id": "7f90dc34bc64488b8691e2e4ec4558e6",
      "name": "M. Weber",
      "objekt": "HLS:db-0001",
      "rolle": "TWP",
@@ -585,7 +659,7 @@
       "text": "Liegt direkt neben dem Unterzug in Achse 3."
      },
      "firma": "Tragwerk Z",
-     "id": "59dee32b50734d6684b289515f41f648",
+     "id": "5b322b1441d548438e6429d5bdf5c8ba",
      "name": "M. Weber",
      "objekt": "HLS:db-0002",
      "rolle": "TWP",
@@ -605,7 +679,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Tragwerk Z",
-     "id": "e84e86b061a0498aa73dd60386e3a859",
+     "id": "b09a24c8e9f34bab85b405c1b8f93704",
      "name": "M. Weber",
      "objekt": "HLS:db-0002",
      "rolle": "TWP",
@@ -625,7 +699,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Tragwerk Z",
-     "id": "4b2d03e5b09f488b8b851a73795430be",
+     "id": "3c9196152ceb49d78b627b631050a267",
      "name": "M. Weber",
      "objekt": "HLS:db-0005",
      "rolle": "TWP",
@@ -645,7 +719,7 @@
       "wert": "freigegeben"
      },
      "firma": "Tragwerk Z",
-     "id": "fc1d7870ddd947fbaf5e0d0dac0315fc",
+     "id": "eb1c1a007fde441ea8c62791b4e5f3d6",
      "name": "M. Weber",
      "objekt": "ELT:db-0101",
      "rolle": "TWP",
@@ -659,7 +733,7 @@
       "text": "Prüfen wir, ggf. Kanal nach unten verziehen."
      },
      "firma": "IGF",
-     "id": "602648ff3452499d9da493b45ed340b3",
+     "id": "000f75e4b019434a988093d3b129ee4d",
      "name": "T. Planer",
      "objekt": "HLS:db-0002",
      "rolle": "TGA",
@@ -673,7 +747,7 @@
       "text": "Um 60 cm nach Osten verschoben."
      },
      "firma": "IGF",
-     "id": "df177539bd514479b0c731baea1578d8",
+     "id": "71fd8c39704a4b5f8a5e5cd570be77a8",
      "name": "T. Planer",
      "objekt": "HLS:db-0005",
      "rolle": "TGA",
@@ -723,7 +797,7 @@
       "runde": "R1"
      },
      "firma": "IGF",
-     "id": "211cbd341b3f418aa2708dc9c872ed8c",
+     "id": "4a36ab4ec95d4c95872941f5b866afe3",
      "name": "T. Planer",
      "objekt": "HLS:db-0005",
      "rolle": "TGA",
@@ -743,7 +817,7 @@
       "wert": "freigegeben"
      },
      "firma": "Brandschutz B",
-     "id": "f58984bf2b7c496f822875771d1a5ab3",
+     "id": "6909860cbf224f53bb50406297420b27",
      "name": "K. Feuer",
      "objekt": "HLS:db-0005",
      "rolle": "BS",
@@ -1140,7 +1214,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Architekt XY",
-     "id": "eaa1eda69c414dd6b7ed7bddf8d7bc8c",
+     "id": "3bc79be645c14b90a80d550781e4707e",
      "name": "A",
      "objekt": "X:a",
      "rolle": "ARC",
@@ -1189,7 +1263,7 @@
       }
      },
      "firma": "IGF",
-     "id": "e01d4b029d9b4b39aec9aecf8d76940d",
+     "id": "fd45981a52be4503b2c71912cd52a9f9",
      "name": "T",
      "objekt": "X:a",
      "rolle": "TGA",
@@ -1238,7 +1312,7 @@
       }
      },
      "firma": "IGF",
-     "id": "624e1d18655e49e5ae0d1a844fe1e257",
+     "id": "88cc9b0a3da548e6bc1c0a4d72f75729",
      "name": "T",
      "objekt": "X:g",
      "rolle": "TGA",
@@ -1250,7 +1324,7 @@
      "art": "geloescht",
      "daten": {},
      "firma": "Architekt XY",
-     "id": "9a1fb1c9c3b54420867025df0a90da64",
+     "id": "0976060515a14865bcdff48e73055801",
      "name": "A",
      "objekt": "X:a",
      "rolle": "ARC",
@@ -1299,7 +1373,7 @@
       }
      },
      "firma": "Architekt XY",
-     "id": "b5f2dbc84c034386b98b9baefbdb8955",
+     "id": "d953310272df4516aeb7d5769b044d99",
      "name": "A",
      "objekt": "X:g",
      "rolle": "ARC",
@@ -1314,7 +1388,7 @@
       "wert": "freigegeben"
      },
      "firma": "Tragwerk Z",
-     "id": "dddba43ba66c4f38917ca1e91cfc9c58",
+     "id": "b2df331928154837afc6a784241b6c76",
      "name": "W",
      "objekt": "X:a",
      "rolle": "TWP",
@@ -1363,7 +1437,7 @@
       }
      },
      "firma": "IGF",
-     "id": "d5eaa3edce1f4283ace2538fc2ba0e9c",
+     "id": "4149749475214b8aa502ebecc8ddf3bc",
      "name": "T",
      "objekt": "X:a",
      "rolle": "TGA",
@@ -1378,7 +1452,7 @@
       "wert": "freigegeben"
      },
      "firma": "Tragwerk Z",
-     "id": "a585b57334054265896b12d5edf688b4",
+     "id": "a90945ec9ee841b4979817464bffd072",
      "name": "W",
      "objekt": "X:a",
      "rolle": "TWP",
@@ -1393,7 +1467,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "f5960df86a5844b3914c8f0153fe58a3",
+     "id": "eb407fe637ae48c29f1760b1c622439e",
      "name": "A",
      "objekt": "X:g",
      "rolle": "ARC",
@@ -1408,7 +1482,7 @@
       "wert": "zurueckgestellt"
      },
      "firma": "Bauherr",
-     "id": "928e5be779ad4b82b4d12607252c4fd0",
+     "id": "e9c67d4d0c2340c597f04229bc5b2e40",
      "name": "B",
      "objekt": "X:g",
      "rolle": "BH",
@@ -1457,7 +1531,7 @@
       }
      },
      "firma": "IGF",
-     "id": "b7ad664784b84adbbab9058acbae41c0",
+     "id": "a0d34a00dd704267984a5ae22735c45c",
      "name": "T",
      "objekt": "X:d",
      "rolle": "TGA",
@@ -1469,7 +1543,7 @@
      "art": "geloescht",
      "daten": {},
      "firma": "IGF",
-     "id": "5ea13c6564ae46d6bc2da91b1e7595f9",
+     "id": "1f2c714e19b24fdaa87bad8f6642de89",
      "name": "T",
      "objekt": "X:d",
      "rolle": "TGA",
@@ -1518,7 +1592,7 @@
       }
      },
      "firma": "IGF",
-     "id": "86c15a859fb341b0830ec335bcfcad9e",
+     "id": "bb938784c9e045d5a769173f6e67819c",
      "name": "T",
      "objekt": "X:e",
      "rolle": "TGA",
@@ -1530,7 +1604,7 @@
      "art": "geloescht",
      "daten": {},
      "firma": "IGF",
-     "id": "9bc232eb96fb46df8befac37040c8f8b",
+     "id": "15770ba294c84a0e8d1636aebf2fd1db",
      "name": "T",
      "objekt": "X:e",
      "rolle": "TGA",
@@ -1579,7 +1653,7 @@
       }
      },
      "firma": "IGF",
-     "id": "149bca16004b479bbd2e4f7696f0817d",
+     "id": "20ac20253168431fbe53ba2794a1a38b",
      "name": "T",
      "objekt": "X:e",
      "rolle": "TGA",
@@ -1594,7 +1668,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Architekt XY",
-     "id": "fe1c4ad18f564c70b87132a270b6d41d",
+     "id": "65c773207c1f40a4b4e9b3d8a80a46ba",
      "name": "A",
      "objekt": "X:e",
      "rolle": "ARC",
@@ -1610,7 +1684,7 @@
       "modell": "ARC"
      },
      "firma": "Architekt XY",
-     "id": "fa9efa8817e94feba0ba2a541ec1613a",
+     "id": "cf40724e88c74806ae1c8eaed772c2df",
      "name": "A",
      "objekt": null,
      "rolle": "ARC",
@@ -1626,7 +1700,7 @@
       "modell": "ARC"
      },
      "firma": "Tragwerk Z",
-     "id": "82afe40d10434a3a80c188ffea8ea7b3",
+     "id": "a003741a0b56408a87c4475636b42965",
      "name": "W",
      "objekt": null,
      "rolle": "TWP",
@@ -1756,7 +1830,7 @@
       "stand": "S1"
      },
      "firma": "IGF",
-     "id": "87cdd947a70b441da0607fb935ebbaca",
+     "id": "715b4113e1964116ac4934c8732f1279",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -1771,7 +1845,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "76cfa678973543ae91a39384a41676b5",
+     "id": "e6f2e538980f4b9f801aac25a64bb90e",
      "name": "A",
      "objekt": "X:s1",
      "rolle": "ARC",
@@ -1786,7 +1860,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Architekt XY",
-     "id": "5e64dd1c9a1741958e48bbc7872981f0",
+     "id": "83400de88e284ec18409ca62b0aab427",
      "name": "A",
      "objekt": "X:s2",
      "rolle": "ARC",
@@ -1881,7 +1955,7 @@
       "stand": "S1"
      },
      "firma": "IGF",
-     "id": "d41b0e4984ac40fe95207841833c2b19",
+     "id": "c3fd9b32cbb44bd9af54aa6ae535dd44",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -1937,7 +2011,7 @@
       "stand": "S1"
      },
      "firma": "Architekt XY",
-     "id": "77fa6c6692af4393a6442bb2be6bcfe7",
+     "id": "10e17aef1bf243b5b197428b35e9ba00",
      "name": "A",
      "objekt": null,
      "rolle": "ARC",
@@ -1952,7 +2026,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Architekt XY",
-     "id": "4025094891a2477d9a94d49b6cb69351",
+     "id": "a76b0aca44774b98a2fb607c508e28b6",
      "name": "A",
      "objekt": "X:s5",
      "rolle": "ARC",
@@ -2008,7 +2082,7 @@
       "stand": "S2"
      },
      "firma": "IGF",
-     "id": "69b31fdcc3864523954aa7a0c2eece11",
+     "id": "50d8e20c280245f6918a21d4ee330bfc",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2022,7 +2096,7 @@
       "stand": "S2"
      },
      "firma": "IGF",
-     "id": "b4875e74dbf24ad7bb36c1b455dd6677",
+     "id": "8079d9d0137149f7ab9495b23d1f5ab4",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2078,7 +2152,7 @@
       "stand": "S3"
      },
      "firma": "IGF",
-     "id": "b5f5ff90aa0f4f9f8afc07e830d4eeea",
+     "id": "68809f60559146ac9c74f72da82bf37f",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2511,7 +2585,7 @@
       "runde": "R1"
      },
      "firma": "IGF",
-     "id": "f3db42b1f8ba4b64b253bf8a80c47da4",
+     "id": "b453a423f44b459a9ad254cc9e85f9e6",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2599,7 +2673,7 @@
       "stand": "S1"
      },
      "firma": "IGF",
-     "id": "75ec618c13304a70974310228cabafc6",
+     "id": "8ee6f03839d541fc95d9e328a8b3bba0",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2614,7 +2688,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "99b19c25d98548e9904f5759df5cbaec",
+     "id": "761870f4f1ee4ca0b4a126ef10b19491",
      "name": "A",
      "objekt": "Y:a",
      "rolle": "ARC",
@@ -2629,7 +2703,7 @@
       "wert": "freigegeben"
      },
      "firma": "Architekt XY",
-     "id": "3ac0c1177a1a440ca71770fdef63f91a",
+     "id": "8cba3d6480b94fde9b37a7cae4b015ac",
      "name": "A",
      "objekt": "Y:b",
      "rolle": "ARC",
@@ -2644,7 +2718,7 @@
       "wert": "abgelehnt"
      },
      "firma": "Architekt XY",
-     "id": "3f5a37700878415ea68d6563fde450ef",
+     "id": "6bb7f9cb382c413c9bf2ed64c54c77c0",
      "name": "A",
      "objekt": "Y:c",
      "rolle": "ARC",
@@ -2660,7 +2734,7 @@
       "runde": "R2"
      },
      "firma": "IGF",
-     "id": "30c46fe5c54448ddad4ea8fff472c91b",
+     "id": "93e2566dceba4a9d9b69bfda5d2fd8ac",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2725,7 +2799,7 @@
       "stand": "S1"
      },
      "firma": "IGF",
-     "id": "018eed1da6de405d8753fabd90de18ee",
+     "id": "fd4976db6eb14fefad0061b7e1e288e1",
      "name": "T",
      "objekt": null,
      "rolle": "TGA",
@@ -2744,7 +2818,7 @@
       "wert": "freigegeben"
      },
      "firma": "Tragwerk Z",
-     "id": "fb0f4d72224f46cdab6300d28ea208be",
+     "id": "09108664037b42faa1aafbe2155c613d",
      "name": "W",
      "objekt": null,
      "rolle": "TWP",
@@ -2763,7 +2837,7 @@
       "wert": null
      },
      "firma": "Tragwerk Z",
-     "id": "43a0c5a0c7474d73b7b54574e123ff19",
+     "id": "f212e22605094767b2cb4736ae0b85a5",
      "name": "W",
      "objekt": null,
      "rolle": "TWP",

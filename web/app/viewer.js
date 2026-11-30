@@ -641,7 +641,7 @@ export class Viewer {
     return new THREE.Vector3((x + vx) / 1000, (z + vz) / 1000, -(y + vy) / 1000);
   }
 
-  /** objekte: [{id, daten, wirkung, sichtbar}] */
+  /** objekte: [{id, daten, wirkung, sichtbar, farbe?}] – farbe (Zahl) ersetzt die Statusfarbe */
   setzeObjekte(objekte) {
     for (const m of this.meshes.values()) { this.gruppe.remove(m); m.geometry.dispose(); }
     this.meshes.clear();
@@ -650,7 +650,7 @@ export class Viewer {
       if (!g || !g.min || !g.max) continue;
       const form = this._durchbruchForm(o.daten);
       const geo = form.geo;
-      const farbe = FARBE[o.wirkung] ?? FARBE.offen;
+      const farbe = o.wirkung === "entfaellt" ? FARBE.entfaellt : (o.farbe ?? FARBE[o.wirkung] ?? FARBE.offen);
       const weg = o.wirkung === "entfaellt";     // entfällt: grau und durchscheinend
       const mat = new THREE.MeshLambertMaterial({ color: farbe, emissive: farbe, emissiveIntensity: 0.25,
         transparent: weg, opacity: weg ? 0.35 : 1 });

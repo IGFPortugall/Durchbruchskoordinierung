@@ -48,6 +48,29 @@ export function innerhalbToleranz(alt, neu, toleranzMm) {
   return true;
 }
 
+const RASTER_MM = 5;
+
+/** Wie Pythons round(): bei genau ,5 zur geraden Zahl. */
+function rundeGerade(x) {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+}
+
+/** Wie geometrie.geometrie_hash (Python): SHA-1 über kanonisches JSON, Werte auf 5-mm-Raster. */
+export async function geometrieHash(g, raster = RASTER_MM) {
+  const r = (w) => rundeGerade(Number(w) / raster);
+  const masse = g.masse || {};
+  const kanonisch = {
+    form: g.form || "",
+    masse: Object.fromEntries(Object.keys(masse).sort().map((k) => [k, r(masse[k])])),
+    max: g.max.map(r),
+    min: g.min.map(r),
+  };
+  const text = JSON.stringify(kanonisch).replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  const h = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
 function mitToleranz(z, o, neu) {
   if (o.daten === null || o.geometrieHash === neu.geometrie_hash) return neu;
   return innerhalbToleranz(o.daten, neu, z.projekt.toleranzMm) ? { ...neu, geometrie_hash: o.geometrieHash } : neu;

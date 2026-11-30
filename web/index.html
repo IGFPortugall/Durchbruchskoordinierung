@@ -29,11 +29,10 @@
     <select id="geschoss" title="Geschoss: im 3D werden darüberliegende Geschosse ausgeblendet, im Grundriss wird 1,00 m über OKFF geschnitten"></select>
     <div class="trenner"></div>
     <select id="schnitt-wahl" class="schnitt-wahl" title="Gespeicherte Schnitte – umschalten (Liste links unter „Schnitte“)"></select>
-    <button id="schnitt-ebene" title="Neuer Schnitt: danach auf eine Fläche klicken. Die Ebene am Pfeil verschieben. Esc bricht ab.">+ Schnitt</button>
-    <button id="schnitt-box" title="Neue Schnittbox um den gewählten Durchbruch bzw. das gewählte Bauteil (sonst um die Bildmitte). Seiten links in der Liste verschieben.">+ Box</button>
     <div class="trenner"></div>
     <button id="alles" title="Alles zeigen">Alles zeigen</button>
     <button id="einstellungen" title="Navigation und Darstellung">Ansicht ⚙</button>
+    <button id="ausgabe" title="Durchbrüche ausgeben – als IFC (Provision for Void mit Prüfstatus)">Ausgabe ↓</button>
     <button id="projekt-einstellungen" title="Projekt-Einstellungen: Rollen und Prüfpflicht, Status, Toleranz">Projekt ⚙</button>
   </div>
   <button id="benutzer" class="benutzer" title="Name, Firma und Rolle ändern"></button>
@@ -41,43 +40,65 @@
 
 <main class="haupt">
   <aside class="inhalte">
-    <div class="i-kopf">Modelle</div>
-    <div id="i-modelle" class="i-liste"></div>
-    <div class="i-kopf" id="i-plaene-kopf" hidden>Pläne (2D)</div>
-    <div id="i-plaene" class="i-liste"></div>
-    <div class="i-kopf">Durchbrüche · Stände</div>
-    <div id="i-staende" class="i-liste"></div>
-    <label id="i-laden" class="i-laden" tabindex="0"
-           title="IFC oder FBX (z. B. Architektur, Tragwerk) in den Projektordner laden – danach für alle sichtbar. Auch per Ziehen und Ablegen.">
-      <input id="i-datei" type="file" accept=".ifc,.fbx" hidden>
-      <b>+ Modell laden</b><span>IFC oder FBX hierher ziehen oder klicken</span>
-    </label>
+    <nav class="reiter" role="tablist">
+      <button role="tab" data-reiter="modelle" class="an">Modelle</button>
+      <button role="tab" data-reiter="pruefung">Prüflauf</button>
+      <button role="tab" data-reiter="werkzeuge">Werkzeuge</button>
+    </nav>
+
+    <section class="r-seite" data-seite="modelle">
+      <div class="i-kopf">Modelle</div>
+      <div id="i-modelle" class="i-liste"></div>
+      <div class="i-kopf" id="i-plaene-kopf" hidden>Pläne (2D)</div>
+      <div id="i-plaene" class="i-liste"></div>
+      <label id="i-laden" class="i-laden" tabindex="0"
+             title="IFC oder FBX in den Projektordner laden – danach für alle sichtbar. Bei IFC: als Modell oder als Durchbrüche für eine Prüfrunde. Auch per Ziehen und Ablegen.">
+        <input id="i-datei" type="file" accept=".ifc,.fbx" hidden>
+        <b>+ Modell laden</b><span>IFC oder FBX hierher ziehen oder klicken</span>
+      </label>
+    </section>
+
+    <section class="r-seite" data-seite="pruefung" hidden>
+      <div class="i-kopf">Durchbrüche · Stände</div>
+      <div id="i-staende" class="i-liste"></div>
+      <div class="i-kopf">Farben im Modell</div>
+      <div id="farb-modus" class="segment farb-modus" title="Durchbrüche im 3D nach Prüfstatus oder in eigenen Farben je Modell und Art zeigen">
+        <button data-modus="status">nach Status</button><button data-modus="eigen">eigene Farben</button>
+      </div>
+      <div id="i-farben" class="i-liste"></div>
+      <div class="i-kopf">Prüfrunden</div>
+      <div id="i-runden" class="i-liste"></div>
+      <label id="i-durch" class="i-laden" tabindex="0"
+             title="IFC mit Öffnungen bzw. „Provision for Void“ als neue Prüfrunde einreichen (für alle ohne Revit-Werkzeug). Auch per Ziehen und Ablegen.">
+        <input id="i-durch-datei" type="file" accept=".ifc" hidden>
+        <b>+ Durchbrüche aus IFC</b><span>als neue Prüfrunde einreichen</span>
+      </label>
+    </section>
+
+    <section class="r-seite" data-seite="werkzeuge" hidden>
+      <div class="i-kopf">Schnitte</div>
+      <div class="wk-reihe">
+        <button id="sp-ebene" title="Neuer Schnitt: auf eine Fläche klicken – dort wird geschnitten. Die Ebene am Pfeil verschieben. Esc bricht ab.">+ Schnitt</button>
+        <button id="sp-box" title="Neue Schnittbox um den gewählten Durchbruch bzw. das gewählte Bauteil (sonst um die Bildmitte)">+ Box</button>
+      </div>
+      <label class="sp-auto" title="Klick auf einen Durchbruch (Liste oder Modell) legt eine Schnittbox mit 2 m Abstand darum">
+        <input type="checkbox" id="sp-auto"> Box um gewählten Durchbruch (2 m)</label>
+      <div id="i-schnitte" class="i-liste"></div>
+      <div class="i-kopf">Werkzeuge</div>
+      <button id="wk-messen" class="wk-knopf" title="Messen: zwei Punkte anklicken (rastet auf Ecken ein). Nochmal klicken = Messungen löschen">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg>
+        <span>Messen</span></button>
+      <button id="wk-roentgen" class="wk-knopf" title="Röntgen: Modelle blass, Durchbrüche bleiben voll sichtbar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2" opacity=".45"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/></svg>
+        <span>Röntgen</span></button>
+    </section>
   </aside>
 
   <section class="mitte">
     <div id="viewer" class="viewer" tabindex="0"></div>
     <div id="panel" class="panel" hidden></div>
-    <div class="werkzeugkasten">
-      <div id="schnitt-pop" class="schnitt-pop" hidden>
-        <div class="sp-kopf"><b>Schnitte</b>
-          <span><button id="sp-ebene" title="Auf eine Fläche klicken – dort wird geschnitten">+ Schnitt</button>
-          <button id="sp-box" title="Box um die Auswahl bzw. die Bildmitte">+ Box</button></span></div>
-        <label class="sp-auto" title="Klick auf einen Durchbruch (Liste oder Modell) legt eine Schnittbox mit 2 m Abstand darum">
-          <input type="checkbox" id="sp-auto"> Box um gewählten Durchbruch (2 m)</label>
-        <div id="i-schnitte" class="i-liste"></div>
-      </div>
-      <button id="wk-schnitte" class="wk-knopf" title="Schnitte: anlegen, umschalten, umbenennen">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4" opacity=".45"/><path d="M2 14h20" stroke-dasharray="3 2"/></svg>
-        <span>Schnitte</span></button>
-      <button id="wk-roentgen" class="wk-knopf" title="Röntgen: Modelle blass, Durchbrüche bleiben voll sichtbar">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2" opacity=".45"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/></svg>
-        <span>Röntgen</span></button>
-      <button id="wk-messen" class="wk-knopf" title="Messen: zwei Punkte anklicken (rastet auf Ecken ein). Nochmal klicken = Messungen löschen">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg>
-        <span>Messen</span></button>
-    </div>
     <div id="hinweis" class="hinweis"></div>
-    <div class="legende">
+    <div id="legende" class="legende">
       <span><i style="background:#EF9F27"></i>In Prüfung</span>
       <span><i style="background:#E24B4A"></i>Abgelehnt</span>
       <span><i style="background:#639922"></i>Freigegeben</span>

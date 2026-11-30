@@ -48,9 +48,10 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
   `DBK_Entschieden_Rolle`, `DBK_Entschieden_Person` anlegen und bei jedem Einlesen füllen. (§8)
 - Fristen sichtbar: überfällige Durchbrüche rot in Liste und Leiste. (§6)
 
-## Phase 7 – IFC-Weg für alle ohne Revit-Durchbrüche
+## Phase 7 – IFC-Weg für alle ohne Revit-Durchbrüche ✓ (gebaut)
 
-- **Revit-Modelle standardmäßig als IFC** (Viewer wandelt in Fragments), FBX als Option. (§10)
+- **Revit-Modelle standardmäßig als IFC** (Viewer wandelt in Fragments), FBX als Option;
+  Verknüpfungen weiter als FBX. (§10)
 - **Hochlade-Dialog** im Viewer: „Modell hochladen“ oder „Durchbrüche hochladen
   (Prüfrunde)“, gleiche Optik wie in Revit; Durchbrüche aus `IfcOpeningElement` und
   „Provision for Void“, Filter nach Typname. (§6)

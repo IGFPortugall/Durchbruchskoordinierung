@@ -127,7 +127,18 @@ Koordinaten und Maße in **mm**, Projektkoordinaten.
 
 SHA-1 über kanonisches JSON (`sort_keys`, Trenner `,` `:`) von
 `{"min": [...], "max": [...], "form": "...", "masse": {...}}`, alle Zahlen als
-`round(wert / 5)` (Ganzzahl). Die ersten 16 Hex-Zeichen.
+`round(wert / 5)` (Ganzzahl, bei ,5 zur geraden Zahl wie Python). Die ersten 16 Hex-Zeichen.
+Der Viewer rechnet ihn beim IFC-Einlesen genauso (`kern.js` `geometrieHash`, Abgleich in `web/test/`).
+
+### Durchbrüche aus IFC (Viewer)
+
+- Objekt-ID `<Kürzel>:<IFC GlobalId>`, `modell` = Kürzel, `ifc_guid` = GlobalId, `quelle` = Dateiname.
+- `nummer` = IFC `Name`, sonst `Tag`, sonst GlobalId – danach fest (Folgerunden behalten die erste Nummer).
+- `kategorie` = IFC-Klasse, `familie` = Typname (`IfcRelDefinesByType` bzw. `ObjectType`), `typ` = `PredefinedType`.
+- Geometrie aus dem IFC-Körper (web-ifc), `ausrichtung` aus der Platzierung; Maße aus `Pset_ProvisionForVoid`
+  (`Width`, `Height`, `Depth`, `Diameter`, `Shape`), sonst aus dem Körper (`masse_quelle` = `IFC-Geometrie`).
+- `lage` aus dem Wirt (`IfcRelVoidsElement`: Decke/Dach → `decke`, Wand → `wand`), sonst aus der dünnsten Richtung.
+- Eingereicht wird wie aus Revit: `pruefrunde_gestartet` + `stand_eingereicht` mit allen Objekten.
 
 ## Status-Berechnung
 

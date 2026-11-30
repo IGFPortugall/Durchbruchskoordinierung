@@ -51,6 +51,15 @@ PROJEKT = {
 EBENEN = {"01 - Entry Level": -0.65, "02 - Floor": 3.15, "03 - Floor": 6.95}
 
 
+# Abgleich geometrie_hash Python <-> JavaScript (Viewer rechnet ihn beim IFC-Einlesen selbst)
+HASH_BEISPIELE = [
+    {"min": [0, 0, 0], "max": [400, 250, 300], "form": "rechteck", "masse": {"breite": 400, "hoehe": 300, "tiefe": 250}},
+    {"min": [-12.5, 7.5, 2.5], "max": [-2.5, 17.5, 1002.4], "form": "rund", "masse": {"durchmesser": 12.5}},
+    {"min": [1234.567, -9876.5, 0.01], "max": [1634.2, -9626.49, 300], "form": "", "masse": {}},
+    {"min": [22.5, 32.5, -17.5], "max": [27.5, 37.5, -12.5]},
+]
+
+
 def geo_aus_three(mi, ma, form="rechteck"):
     """Box in Viewer-Koordinaten (m, Y oben) -> Projektkoordinaten (mm, Z oben)."""
     gmin = [round(mi[0] * 1000), round(-ma[2] * 1000), round(mi[1] * 1000)]
@@ -318,7 +327,7 @@ def main():
                 "demo": sollwerte(DEMO, projekt),
                 "kanten": sollwerte(kanten, projekt),
                 "runden": sollwerte(runden, Projekt(PROJEKT_ROLLEN)),
-            }}
+            }, "hashes": [{"geometrie": g, "hash": geometrie_hash(g)} for g in HASH_BEISPIELE]}
         finally:
             shutil.rmtree(kanten, ignore_errors=True)
             shutil.rmtree(runden, ignore_errors=True)
