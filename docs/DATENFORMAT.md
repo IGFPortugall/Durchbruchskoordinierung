@@ -61,6 +61,7 @@ einen neuen Namen (Hash der Quelldatei).
 | `modell_veroeffentlicht` | `{"modell", "datei", "hash", "format", "name", "quelle", "stand", "ebenen", "info", "revit_version", "plan"}` – `format` `fbx`/`ifc`/`frag`, bei 2D-Plänen `png` mit `plan` = `{"art": "grundriss"\|"schnitt", "ecken_mm": [4 × [x, y, z]] (unten links, unten rechts, oben rechts, oben links), "ebene", "massstab", "pixel"}` | Besitzer des Modells (erste veröffentlichende Firma) |
 | `modell_ausrichtung` | `{"modell", "x_mm", "y_mm", "z_mm", "drehung_grad"}` – Verschiebung (Revit-Achsen) und Drehung um die senkrechte Achse durch die Modellmitte | nur Besitzer des Modells; alle anderen richten nur lokal im Browser aus |
 | `stand_eingereicht` | `{"stand", "runde", "mitglieder": [Objekt-IDs], "objekte": {Objekt-ID: Objektdaten}}` – Momentaufnahme eines Stands, siehe unten | einreichende Firma |
+| `sammel` | `{"objekte": {Objekt-ID: geometrie_hash}, "wert": Status-ID \| null, "kommentar"}` – Sammelprüfung: wirkt wie je Durchbruch ein eigenes `status` (mit `wert`) bzw. `nachricht` (ohne `wert`, dann ist `kommentar` Pflicht); eine Datei für viele Entscheidungen | jede Rolle |
 | `stand_zurueckgezogen` | `{"stand"}` – alle Objekte der Firma in diesem Stand fallen heraus, ihre Entscheidungen verfallen | einreichende Firma |
 | `modell_entfernt` | `{"modell"}` – Modell verschwindet für alle; eine neue Veröffentlichung beginnt von vorn (neuer Besitzer möglich) | nur Besitzer des Modells |
 

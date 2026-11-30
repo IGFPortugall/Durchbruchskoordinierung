@@ -11,6 +11,7 @@ const NACHLADEN_MS = 5000;
 const app = {
   ablage: null, projekt: null, zustand: null, viewer: null, absender: null,
   auswahl: null, geladeneModelle: new Map(), sichtbareModelle: new Set(),
+  mehrfach: new Set(),   // Sammelauswahl (Strg-Klick)
 };
 window.__dbk = app; // zur Fehlersuche in der Browser-Konsole
 
@@ -43,7 +44,11 @@ async function start() {
   app.viewer = new Viewer($("viewer"));
   app.viewer.versatz = app.projekt.viewer.versatz_mm || [0, 0, 0];
   await app.viewer.init();
-  app.viewer.onAuswahl = (id) => waehle(id, false);
+  app.viewer.onAuswahl = (id, strg) => {
+    if (strg && id) return mehrfachUmschalten(id);
+    if (app.mehrfach.size) { app.mehrfach.clear(); mehrfachZeigen(); }
+    waehle(id, false);
+  };
   app.viewer.onBauteil = (a) => {
     app.bauteil = a;
     if (a) {
@@ -943,6 +948,19 @@ function gefiltert(alle) {
   });
 }
 
+/** Frist der Runde, in der ein Durchbruch gerade geprüft wird (letzte Einreichung seines Stands). */
+function fristVon(o) {
+  const z = app.zustand;
+  const r = z.staende[`${o.besitzer}|${o.stand || ""}`]?.runde || o.runden.at(-1);
+  return (r && z.runden[r]?.frist) || null;
+}
+
+/** Überfällig: Frist vorbei, noch in Prüfung, nicht entfallen. */
+function ueberfaellig(o, gs) {
+  const f = fristVon(o);
+  return !!f && !o.entfaellt && gs.wirkung === OFFEN && f < new Date().toISOString().slice(0, 10);
+}
+
 function statusName(gs) {
   if (gs.status === "in_pruefung") return gs.geaendert ? "Geändert – in Prüfung" : "In Prüfung";
   return app.projekt.statusDef(gs.status)?.name || gs.status;
@@ -991,16 +1009,22 @@ function allesZeichnen() {
       ${e.o.entfaellt ? `<span class="pill grau" title="Fehlt in der letzten Einreichung – nicht mehr prüfbar">entfällt</span>`
         : `<span class="pill ${e.gs.wirkung}">${esc(statusName(e.gs))}</span>`}
       ${EINREICHUNG[e.o.einreichung] ? `<span class="marke" title="Bei der letzten Einreichung des Stands">${EINREICHUNG[e.o.einreichung]}</span>` : ""}
+      ${ueberfaellig(e.o, e.gs) ? `<span class="marke rot" title="Frist ${esc(fristVon(e.o))} überschritten">überfällig</span>` : ""}
       <span class="info">${esc([e.o.daten.ebene, wirtText(e.o.daten), e.o.daten.groesse].filter(Boolean).join(" · "))}
         · ${e.gs.pflicht_erfuellt}/${e.gs.pflicht_gesamt}</span>
     </div>`).join("")
     : `<div class="leer">${!app.zustand.objekte.size
       ? "Noch keine Durchbrüche eingereicht. In Revit: DBK → Prüfset, dann Einreichen."
       : $("filter-ich").checked ? "Nichts zu tun – alles erledigt." : "Keine Durchbrüche für diesen Filter."}</div>`);
-  $("liste").querySelectorAll(".eintrag").forEach((el) => el.onclick = () => waehle(el.dataset.id, true));
+  $("liste").querySelectorAll(".eintrag").forEach((el) => el.onclick = (ev) => {
+    if (ev.ctrlKey || ev.metaKey) mehrfachUmschalten(el.dataset.id);
+    else { if (app.mehrfach.size) app.mehrfach.clear(); waehle(el.dataset.id, true); }
+  });
+  for (const id of [...app.mehrfach]) if (!app.zustand.objekte.has(id)) app.mehrfach.delete(id);
 
   app.viewer.setzeObjekte(alle.map((e) => ({ id: e.id, daten: e.o.daten, wirkung: e.o.entfaellt ? "entfaellt" : e.gs.wirkung, sichtbar: ids.has(e.id) })));
   app.viewer.waehle(app.auswahl);
+  mehrfachZeigen();
   detailZeichnen();
 }
 
@@ -1076,8 +1100,78 @@ function waehle(id, fokus) {
   detailZeichnen();
 }
 
+/** Strg-Klick in Liste oder 3D: Durchbruch zur Sammelauswahl hinzufügen bzw. herausnehmen. */
+function mehrfachUmschalten(id) {
+  const m = app.mehrfach;
+  if (!m.size && app.auswahl && app.auswahl !== id) m.add(app.auswahl);
+  m.has(id) ? m.delete(id) : m.add(id);
+  if (m.size === 1) { const einzel = [...m][0]; m.clear(); waehle(einzel, false); return; }
+  if (!m.size) { waehle(null); return; }
+  app.auswahl = null;
+  app.viewer.waehle(null);
+  mehrfachZeigen();
+  detailZeichnen();
+}
+
+function mehrfachZeigen() {
+  document.querySelectorAll(".eintrag").forEach((el) => el.classList.toggle("mehrfach", app.mehrfach.has(el.dataset.id)));
+  app.viewer.mehrfachMarkieren(app.mehrfach);
+}
+
+function mehrfachAufheben() {
+  app.mehrfach.clear();
+  mehrfachZeigen();
+  detailZeichnen();
+}
+
+/** Sammelprüfung: dieselbe Entscheidung bzw. derselbe Kommentar für alle ausgewählten Durchbrüche – eine Datei. */
+function sammelZeichnen(d) {
+  const p = app.projekt, a = app.absender;
+  const ids = [...app.mehrfach].filter((id) => app.zustand.objekte.has(id));
+  const objekte = ids.map((id) => app.zustand.objekte.get(id));
+  const pruefbar = objekte.filter((o) => !o.entfaellt);
+  const meineStufe = pruefbar.some((o) => app.zustand.gesamtstatus(o.id).rollen[a.rolle]?.stufe);
+  const weitere = p.status.filter((s) => !["freigegeben", "abgelehnt"].includes(s.id));
+  const nummern = objekte.map((o) => o.daten.nummer);
+  d.innerHTML = `
+    <div class="detail-kopf"><h2>${ids.length} ausgewählt</h2><button id="s-weg" title="Auswahl aufheben">Aufheben</button></div>
+    <div class="meta">${esc(nummern.slice(0, 14).join(", "))}${nummern.length > 14 ? ` … und ${nummern.length - 14} weitere` : ""}
+      ${pruefbar.length < objekte.length ? `<br>${objekte.length - pruefbar.length} entfallene werden übersprungen.` : ""}</div>
+    <p class="p-klein">Jeder Durchbruch bekommt seine eigene Entscheidung mit diesem Kommentar – wie eine Einzelprüfung.
+      Strg-Klick in Liste oder 3D nimmt weitere hinzu oder heraus.</p>
+    <div class="eingabe">
+      <textarea id="k-text" placeholder="Gemeinsamer Kommentar (Pflicht beim Ablehnen)"></textarea>
+      <div class="reihe">
+        ${meineStufe ? `<button id="s-frei" class="ja">Alle freigeben</button><button id="s-ab" class="nein">Alle ablehnen</button>
+        ${weitere.length ? `<select id="s-weitere"><option value="">Weitere …</option>${weitere.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>` : ""}` : ""}
+        <button id="s-senden" title="Nur Kommentar an alle, ohne Entscheidung">Kommentar senden</button>
+      </div>
+      <div id="k-fehler" class="fehlermeldung"></div>
+    </div>`;
+  const text = () => $("k-text").value.trim();
+  const fehler = (m) => { $("k-fehler").textContent = m; };
+  const senden = async (wert) => {
+    if (!pruefbar.length) return fehler("Keiner der ausgewählten Durchbrüche ist prüfbar.");
+    if (wert === "abgelehnt" && !text()) return fehler("Bitte einen Grund für die Ablehnung angeben.");
+    if (!wert && !text()) return fehler("Bitte zuerst einen Kommentar schreiben.");
+    await schreibe("sammel", null, { objekte: Object.fromEntries(pruefbar.map((o) => [o.id, o.geometrieHash])),
+      wert: wert || null, kommentar: text() || null });
+    zeigeHinweis(`${pruefbar.length} Durchbrüche ${wert ? "entschieden" : "kommentiert"}.`);
+    mehrfachAufheben();
+  };
+  $("s-weg").onclick = mehrfachAufheben;
+  if (meineStufe) {
+    $("s-frei").onclick = () => senden("freigegeben");
+    $("s-ab").onclick = () => senden("abgelehnt");
+    if ($("s-weitere")) $("s-weitere").onchange = (e) => e.target.value && senden(e.target.value);
+  }
+  $("s-senden").onclick = () => senden(null);
+  $("k-text").oninput = () => fehler("");
+}
+
 function detailZeichnen() {
   const d = $("detail");
+  if (app.mehrfach.size > 1) return sammelZeichnen(d);
   const o = app.auswahl && app.zustand.objekte.get(app.auswahl);
   if (!o) {
     if (app.bauteil) return bauteilZeichnen(d, app.bauteil);
@@ -1095,7 +1189,8 @@ function detailZeichnen() {
     <div class="detail-kopf"><h2>${esc(od.nummer)}</h2><span class="pill ${gs.wirkung}">${esc(statusName(gs))}</span></div>
     <div class="meta">${esc([od.ebene, wirtText(od), (od.gewerke || []).join(", ")].filter(Boolean).join(" · "))}<br>
       <b>${esc(masseText(od))}</b>${od.revit_modell ? `<br><span title="Revit-Modell, aus dem der Durchbruch stammt">${esc(od.revit_modell)}</span>` : ""}<br>
-      <span title="Firma, die den Durchbruch eingereicht hat">${esc(o.besitzer)}</span> · Runde ${esc(o.runden.map((r) => app.zustand.runden[r]?.name || r).join(", ") || "–")}</div>
+      <span title="Firma, die den Durchbruch eingereicht hat">${esc(o.besitzer)}</span> · Runde ${esc(o.runden.map((r) => app.zustand.runden[r]?.name || r).join(", ") || "–")}
+      ${fristVon(o) ? ` · <span class="${ueberfaellig(o, gs) ? "rot" : ""}">Frist ${esc(new Date(fristVon(o)).toLocaleDateString("de-DE"))}${ueberfaellig(o, gs) ? " – überfällig" : ""}</span>` : ""}</div>
     <div class="knoepfe">
       <button id="k-zoom" title="Im Modell heranzoomen">Zeigen</button>
       <button id="k-box" title="Schnittbox um diesen Durchbruch">Schnittbox</button>

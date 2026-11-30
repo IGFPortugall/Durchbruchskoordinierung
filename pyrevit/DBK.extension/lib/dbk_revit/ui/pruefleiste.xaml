@@ -71,7 +71,8 @@
     <TextBlock Grid.Row="2" x:Name="l_zahlen" Foreground="{StaticResource Grau}" FontSize="11.5" Margin="0,6,0,4" TextWrapping="Wrap"/>
 
     <!-- Liste -->
-    <ListBox Grid.Row="3" x:Name="l_liste" BorderBrush="{StaticResource Linie}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    <ListBox Grid.Row="3" x:Name="l_liste" BorderBrush="{StaticResource Linie}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             SelectionMode="Extended" ToolTip="Strg-Klick bzw. Umschalt-Klick: mehrere Durchbrüche gemeinsam prüfen"/>
     <GridSplitter Grid.Row="4" HorizontalAlignment="Stretch" Height="6" Background="Transparent" ResizeDirection="Rows"/>
 
     <!-- Detail -->

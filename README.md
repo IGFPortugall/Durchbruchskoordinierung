@@ -50,7 +50,10 @@ Bedienung:
   alle Durchbrüche), weitere Status und die Toleranz für „unverändert“ (Standard 10 mm). Ändern darf nur die
   Firma, die das Projekt angelegt hat.
 - **Prüfrunden**: Jedes Einreichen ist eine neue Runde („Runde n“, Frist optional). Durchbrüche, die innerhalb
-  der Toleranz liegen, bleiben geprüft; fehlende erscheinen eine Runde lang grau als „entfällt“.
+  der Toleranz liegen, bleiben geprüft; fehlende erscheinen eine Runde lang grau als „entfällt“. Ist die Frist
+  vorbei und noch nicht entschieden, steht „überfällig“ (rot) am Durchbruch.
+- **Sammelprüfung**: Strg-Klick in Liste oder 3D wählt mehrere Durchbrüche; rechts „n ausgewählt“ mit Alle
+  freigeben / Alle ablehnen / weitere Status / Kommentar senden. Jeder bekommt seine eigene Entscheidung.
 - **Seitenleiste links**: Modelle, Pläne (2D) und Durchbruch-Stände – je mit dem Auge schaltbar.
   Je Stand zeigen farbige Zahlen, wie viele in Prüfung, abgelehnt oder frei sind (Klick filtert).
   ⌖ am Modell: Kategorien, „bei mir nicht laden“ und **Ausrichten**: am genauesten **mit Punkten** – denselben
@@ -75,6 +78,7 @@ Zwei Knöpfe:
   Status, Stand), Liste, Detail mit Maßen und Freigaben, **Freigeben/Ablehnen/weitere Status**, Verlauf und
   Nachrichten. „In 3D zeigen“, „Im Grundriss“, „Nur markieren“ finden den Durchbruch im eigenen Modell oder in
   der Verknüpfung (z. B. TGA-Modell im Architekturmodell). Schreibt dieselben Ereignisse wie der Viewer.
+  Mehrere Durchbrüche mit Strg/Umschalt wählen und gemeinsam entscheiden; „überfällig“ rot.
   Die Leiste wird beim Start von Revit angemeldet – nach Installation/Update Revit einmal neu starten.
 - **Durchbruchskoordination** – das Fenster bleibt neben Revit offen. Reiter in der Reihenfolge des Ablaufs:
 
@@ -86,6 +90,10 @@ Zwei Knöpfe:
 | **Einreichen** | Den ganzen Stand als Momentaufnahme einreichen: Neues und Geändertes geht in die Prüfung, Unverändertes bleibt mit seinen Entscheidungen, was fehlt, fällt heraus. „Stand zurückziehen“ entfernt ihn für alle. Im Viewer lässt sich jeder Stand einzeln ein-/ausblenden und (von der eigenen Firma) zurückziehen |
 
 Oben: **Nächster Hinweis**, **In Revit zeigen**, **Viewer öffnen**. Prüfen, Kommentieren und Freigeben passieren im Viewer oder in der Leiste **Durchbruchsprüfung**.
+
+**Prüfstatus in Revit**: Beim Einlesen schreibt das Werkzeug an die eigenen Durchbrüche die Shared-Parameter
+`DBK_Status`, `DBK_Kommentar`, `DBK_Datum`, `DBK_Entschieden_Rolle` und `DBK_Entschieden_Person`
+(Gruppe „DBK“, feste GUIDs, beim ersten Mal automatisch angelegt) – zum Filtern, Einfärben und Beschriften.
 
 Grundsatz: Was in der Exportansicht sichtbar ist, geht raus. Die Durchbruch-Familien werden standardmäßig
 weggelassen (abschaltbar) – sie kommen als Stände mit Prüfstatus über „Einreichen“.

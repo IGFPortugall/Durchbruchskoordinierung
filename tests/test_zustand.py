@@ -202,6 +202,18 @@ class AblaufTest(OrdnerTest):
         self.assertNotIn("H:2", z.objekte)                                     # fehlt erneut: weg
         self.assertEqual(p.beteiligung({}), {"ARC": "pflicht"})
 
+    def test_sammelpruefung(self):
+        a, b = objekt("TGA-1", x=0), objekt("TGA-2", x=1000)
+        self.tga.schreibe("stand_eingereicht", None, {"stand": "S", "mitglieder": ["H:1", "H:2"], "objekte": {"H:1": a, "H:2": b}})
+        self.arc.schreibe("sammel", None, {"objekte": {"H:1": a["geometrie_hash"], "H:2": b["geometrie_hash"]},
+                                           "wert": "abgelehnt", "kommentar": "Zu nah an der Stütze"})
+        z = self.zustand()
+        for oid in ("H:1", "H:2"):
+            self.assertEqual(z.gesamtstatus(oid)["rollen"]["ARC"]["status"], "abgelehnt")
+            self.assertEqual(z.objekte[oid].verlauf[-1]["daten"]["kommentar"], "Zu nah an der Stütze")
+        with self.assertRaises(ValueError):
+            self.arc.schreibe("sammel", None, {"objekte": {"H:1": a["geometrie_hash"]}, "wert": None, "kommentar": ""})
+
     def test_verlauf_ist_chronologisch(self):
         self.einreichen()
         self.twp.schreibe("nachricht", OID, {"text": "Frage zur Lage"})

@@ -39,7 +39,7 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
 - **Projekt-Einstellungen im Viewer**: Rollen, Prüfpflicht, Status, Toleranz; ändern darf nur
   die anlegende Firma. (§5)
 
-## Phase 6 – Prüfen im Alltag
+## Phase 6 – Prüfen im Alltag ✓ (gebaut)
 
 - **Sammelprüfung** per Strg-Klick in Liste und 3D, „Alle im Filter auswählen“, „n ausgewählt“
   mit Freigeben/Ablehnen/Status und gemeinsamem Kommentar; eine Datei für viele

@@ -265,6 +265,23 @@ def berechne(ereignisse, projekt):
             z.staende.pop("%s|%s" % (e["firma"], stand or ""), None)
             continue
 
+        if art == ev.SAMMEL:
+            # wie je Durchbruch ein eigenes status- bzw. nachricht-Ereignis
+            d = e["daten"]
+            for oid in sorted(d["objekte"]):
+                o = alle.get(oid)
+                if o is None:
+                    continue
+                if d.get("wert"):
+                    einzel = dict(e, art=ev.STATUS, objekt=oid,
+                                  daten={"wert": d["wert"], "geometrie_hash": d["objekte"][oid],
+                                         "kommentar": d.get("kommentar"), "sammel": True})
+                    o.entscheidungen[e["rolle"]] = einzel
+                else:
+                    einzel = dict(e, art=ev.NACHRICHT, objekt=oid, daten={"text": d.get("kommentar"), "sammel": True})
+                o.verlauf.append(einzel)
+            continue
+
         o = alle.get(e["objekt"])
         if o is None:
             o = alle[e["objekt"]] = ObjektZustand(e["objekt"])

@@ -1132,8 +1132,9 @@ export class Viewer {
       const id = obj && (marke || this._nichtWeggeschnitten(treffer.point)) ? obj.userData.id : null;
       if (id) {
         await this.bauteilWaehlen(null);
-        this.waehle(id);
-        this.onAuswahl(id);
+        const strg = e.ctrlKey || e.metaKey;
+        if (!strg) this.waehle(id);
+        this.onAuswahl(id, strg);
         return;
       }
       // Kein Durchbruch getroffen → FBX-Bauteil oder Modellbauteil (Fragments)
@@ -1262,7 +1263,12 @@ export class Viewer {
           d = document.createElement("div");
           d.className = "label";
           d.dataset.id = id;
-          d.addEventListener("click", (ev) => { ev.stopPropagation(); this.waehle(id); this.onAuswahl(id); });
+          d.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const strg = ev.ctrlKey || ev.metaKey;
+            if (!strg) this.waehle(id);
+            this.onAuswahl(id, strg);
+          });
           this.labels.appendChild(d);
         }
         const txt = `${m.userData.nummer} · ${m.userData.groesse}`;
@@ -1274,6 +1280,16 @@ export class Viewer {
     }
     for (const d of vorhanden.values()) d.remove();
     this._messTexteAktualisieren(cam, breite, hoehe);
+  }
+
+  /** Sammelauswahl blau hervorheben (alle anderen in ihrer Statusfarbe). */
+  mehrfachMarkieren(ids) {
+    this._mehrfach = ids;
+    for (const [id, m] of this.meshes) {
+      const an = ids.has(id);
+      m.material.emissive.setHex(an ? FARBE_AUSWAHL : m.material.color.getHex());
+      m.material.emissiveIntensity = an ? 0.9 : 0.25;
+    }
   }
 
   // ------------------------------------------------------------- Röntgen

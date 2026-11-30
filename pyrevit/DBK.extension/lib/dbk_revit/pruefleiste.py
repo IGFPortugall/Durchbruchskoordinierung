@@ -134,6 +134,7 @@ class Pruefleiste(forms.WPFPanel):
         self.projekt = None
         self.zustand = None
         self.auswahl = None
+        self.mehrfach = []          # Sammelauswahl (Strg/Umschalt in der Liste)
         self._laedt = False
         self._sperre = False
         self._handler = _Warteschlange(self)
@@ -312,6 +313,12 @@ class Pruefleiste(forms.WPFPanel):
                 m.Text = "   " + ("neu" if o.einreichung == "neu" else "geändert")
                 m.Foreground = ORANGE
                 oben.Children.Add(m)
+            if self._ueberfaellig(o, gs):
+                u = TextBlock()
+                u.Text = "   überfällig"
+                u.Foreground = FARBE["blockiert"]
+                u.FontWeight = FontWeights.SemiBold
+                oben.Children.Add(u)
             info = TextBlock()
             info.Text = " · ".join(x for x in (d.get("ebene"), wirt_text(d), d.get("groesse"),
                                                "%d/%d" % (gs["pflicht_erfuellt"], gs["pflicht_gesamt"])) if x)
@@ -342,6 +349,17 @@ class Pruefleiste(forms.WPFPanel):
             self._sperre = False
         self.detail_zeichnen()
 
+    def _frist(self, o):
+        """Frist der Runde, in der der Durchbruch gerade geprüft wird."""
+        z = self.zustand
+        st = z.staende.get("%s|%s" % (o.besitzer, o.stand or ""))
+        r = (st or {}).get("runde") or (o.runden[-1] if o.runden else None)
+        return (z.runden.get(r) or {}).get("frist") if r else None
+
+    def _ueberfaellig(self, o, gs):
+        f = self._frist(o)
+        return bool(f) and not o.entfaellt and gs["wirkung"] == "offen" and f < time.strftime("%Y-%m-%d")
+
     def _status_name(self, gs):
         if gs["status"] == "in_pruefung":
             return "Geändert – in Prüfung" if gs.get("geaendert") else "In Prüfung"
@@ -353,10 +371,11 @@ class Pruefleiste(forms.WPFPanel):
     def _gewaehlt(self):
         if self._sperre:
             return
-        item = self.l_liste.SelectedItem
-        if isinstance(item, ListBoxItem):
-            self.auswahl = item.Tag
-            self.detail_zeichnen()
+        gewaehlt = [i.Tag for i in self.l_liste.SelectedItems if isinstance(i, ListBoxItem)]
+        self.mehrfach = gewaehlt if len(gewaehlt) > 1 else []
+        if len(gewaehlt) == 1:
+            self.auswahl = gewaehlt[0]
+        self.detail_zeichnen()
 
     # ---------------------------------------------------------------- Detail
 
@@ -366,7 +385,29 @@ class Pruefleiste(forms.WPFPanel):
                 return r.get("name") or rid
         return rid
 
+    def _sammel(self):
+        """Objekte der Mehrfachauswahl, die noch prüfbar sind."""
+        if not self.zustand:
+            return []
+        return [self.zustand.objekte[i] for i in self.mehrfach
+                if i in self.zustand.objekte and not self.zustand.objekte[i].entfaellt]
+
     def detail_zeichnen(self):
+        if len(self.mehrfach) > 1 and self.zustand:
+            objekte = [self.zustand.objekte[i] for i in self.mehrfach if i in self.zustand.objekte]
+            pruefbar = self._sammel()
+            for k in (self.d_3d, self.d_2d, self.d_markieren, self.d_frei, self.d_ab, self.d_weitere, self.d_senden, self.d_text):
+                k.IsEnabled = bool(pruefbar)
+            self.d_3d.IsEnabled = self.d_2d.IsEnabled = self.d_markieren.IsEnabled = False
+            self.d_nummer.Text = "%d ausgewählt" % len(objekte)
+            self.d_status.Text = ""
+            nummern = [o.daten.get("nummer") for o in objekte]
+            self.d_meta.Text = ", ".join(nummern[:12]) + (" … und %d weitere" % (len(nummern) - 12) if len(nummern) > 12 else "")
+            self.d_rollen.Text = ("Gemeinsam prüfen: Jeder Durchbruch bekommt seine eigene Entscheidung mit dem Kommentar."
+                                  + ("  %d entfallene werden übersprungen." % (len(objekte) - len(pruefbar))
+                                     if len(pruefbar) < len(objekte) else ""))
+            self.d_verlauf.Children.Clear()
+            return
         o = self.zustand.objekte.get(self.auswahl) if (self.zustand and self.auswahl) else None
         aktiv = o is not None
         for k in (self.d_3d, self.d_2d, self.d_markieren, self.d_frei, self.d_ab, self.d_weitere, self.d_senden, self.d_text):
@@ -386,9 +427,12 @@ class Pruefleiste(forms.WPFPanel):
         if o.entfaellt:                       # fehlt in der letzten Einreichung: nur noch zur Info
             for k in (self.d_frei, self.d_ab, self.d_weitere):
                 k.IsEnabled = False
+        frist = self._frist(o)
         zeilen = [masse_text(d), " · ".join(x for x in (d.get("ebene"), wirt_text(d)) if x),
                   "Stand „%s“ · %s%s" % (o.stand or "Ohne Stand", o.besitzer,
-                                         (" · " + d["revit_modell"]) if d.get("revit_modell") else "")]
+                                         (" · " + d["revit_modell"]) if d.get("revit_modell") else ""),
+                  ("Frist %s.%s.%s%s" % (frist[8:10], frist[5:7], frist[0:4],
+                                         " – überfällig" if self._ueberfaellig(o, gs) else "")) if frist else ""]
         self.d_meta.Text = "\n".join(z for z in zeilen if z)
         rollen = []
         for rid, r in sorted(gs["rollen"].items()):
@@ -447,13 +491,34 @@ class Pruefleiste(forms.WPFPanel):
         self.liste_zeichnen()
         self.melden("Gespeichert – erscheint im Viewer, sobald der Ordner abgeglichen ist.")
 
-    def _entscheiden(self, wert):
-        o = self._objekt()
-        if o is None:
+    def _sammel_schreiben(self, wert, kommentar):
+        objekte = self._sammel()
+        if not objekte or self.ablage is None:
+            self.melden("Keiner der ausgewählten Durchbrüche ist prüfbar.", fehler=True)
             return
+        try:
+            self.ablage.schreibe("sammel", None, {"objekte": dict((o.id, o.geometrie_hash) for o in objekte),
+                                                  "wert": wert, "kommentar": kommentar})
+        except Exception as e:
+            self.melden("Speichern fehlgeschlagen: %s" % e, fehler=True)
+            return
+        self.d_text.Text = ""
+        self.mehrfach = []
+        self.zustand = berechne(self.ablage.alle(), self.projekt)
+        self.liste_zeichnen()
+        self.melden("%d Durchbrüche %s – erscheint im Viewer, sobald der Ordner abgeglichen ist."
+                    % (len(objekte), "entschieden" if wert else "kommentiert"))
+
+    def _entscheiden(self, wert):
         kommentar = (self.d_text.Text or "").strip() or None
         if wert == "abgelehnt" and not kommentar:
             self.melden("Bitte beim Ablehnen kurz begründen (Textfeld).", fehler=True)
+            return
+        if len(self.mehrfach) > 1:
+            self._sammel_schreiben(wert, kommentar)
+            return
+        o = self._objekt()
+        if o is None:
             return
         self._schreiben("status", {"wert": wert, "geometrie_hash": o.geometrie_hash, "kommentar": kommentar})
 
@@ -470,6 +535,9 @@ class Pruefleiste(forms.WPFPanel):
         text = (self.d_text.Text or "").strip()
         if not text:
             self.melden("Bitte erst eine Nachricht eingeben.", fehler=True)
+            return
+        if len(self.mehrfach) > 1:
+            self._sammel_schreiben(None, text)
             return
         self._schreiben("nachricht", {"text": text})
 

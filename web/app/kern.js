@@ -16,7 +16,7 @@ export const FREIGEGEBEN = "freigegeben";
 
 export const ARTEN = ["pruefrunde_gestartet", "eingereicht", "geaendert", "geloescht",
   "status", "nachricht", "modell_veroeffentlicht", "modell_ausrichtung", "modell_entfernt",
-  "stand_eingereicht", "stand_zurueckgezogen"];
+  "stand_eingereicht", "stand_zurueckgezogen", "sammel"];
 const PFLICHTFELDER = ["schema", "id", "zeit", "seq", "firma", "name", "rolle", "art", "objekt", "daten"];
 
 export const STANDARD_STATUS = [
@@ -385,6 +385,24 @@ export function berechne(ereignisse, projekt) {
         }
       }
       delete z.staende[`${e.firma}|${stand || ""}`];
+      continue;
+    }
+    if (art === "sammel") {
+      // wie je Durchbruch ein eigenes status- bzw. nachricht-Ereignis
+      const d = e.daten;
+      for (const oid of Object.keys(d.objekte).sort()) {
+        const so = alle.get(oid);
+        if (!so) continue;
+        let einzel;
+        if (d.wert) {
+          einzel = { ...e, art: "status", objekt: oid,
+            daten: { wert: d.wert, geometrie_hash: d.objekte[oid], kommentar: d.kommentar ?? null, sammel: true } };
+          so.entscheidungen[e.rolle] = einzel;
+        } else {
+          einzel = { ...e, art: "nachricht", objekt: oid, daten: { text: d.kommentar ?? null, sammel: true } };
+        }
+        so.verlauf.push(einzel);
+      }
       continue;
     }
     let o = alle.get(e.objekt);

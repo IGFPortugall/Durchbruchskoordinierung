@@ -211,3 +211,11 @@ label.p-klein { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .eintrag.entfaellt .nr, .eintrag.entfaellt .info { text-decoration: line-through; color: var(--text-2); }
 .eintrag.entfaellt { opacity: .75; }
 .hinweis-zeile { font-size: 12px; color: #854F0B; background: #fff4e5; border: 1px solid #f3d9b1; border-radius: 8px; padding: 6px 10px; margin: 4px 0 8px; }
+
+/* Sammelauswahl (Strg-Klick) */
+.eintrag.mehrfach { background: #eef4fb; box-shadow: inset 3px 0 0 #185fa5; }
+.labels .label.mehrfach { border-color: #185fa5; }
+
+/* Überfällig */
+.eintrag .marke.rot { background: #fcebeb; color: #a32d2d; border-color: #f7c1c1; }
+.meta .rot { color: #a32d2d; font-weight: 600; }

@@ -59,12 +59,16 @@ MODELL_ENTFERNT = "modell_entfernt"         # {"modell"} – nur Besitzer; Model
 STAND_EINGEREICHT = "stand_eingereicht"     # {"stand", "runde", "mitglieder": [oid], "objekte": {oid: Objektdaten}}
 STAND_ZURUECKGEZOGEN = "stand_zurueckgezogen"   # {"stand"} – alle Objekte des Stands fallen heraus
 
+# Sammelprüfung: dieselbe Entscheidung (oder Nachricht) für viele Durchbrüche in einer Datei
+SAMMEL = "sammel"                           # {"objekte": {oid: geometrie_hash}, "wert": Status|null, "kommentar": str|null}
+
 ARTEN = (PRUEFRUNDE_GESTARTET, EINGEREICHT, GEAENDERT, GELOESCHT, STATUS, NACHRICHT,
-         MODELL_VEROEFFENTLICHT, MODELL_AUSRICHTUNG, MODELL_ENTFERNT, STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN)
+         MODELL_VEROEFFENTLICHT, MODELL_AUSRICHTUNG, MODELL_ENTFERNT, STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN,
+         SAMMEL)
 
 # Arten ohne Bezug zu einem Prüfobjekt
 OHNE_OBJEKT = (PRUEFRUNDE_GESTARTET, MODELL_VEROEFFENTLICHT, MODELL_AUSRICHTUNG, MODELL_ENTFERNT,
-               STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN)
+               STAND_EINGEREICHT, STAND_ZURUECKGEZOGEN, SAMMEL)
 
 PFLICHTFELDER = ("schema", "id", "zeit", "seq", "firma", "name", "rolle", "art", "objekt", "daten")
 
@@ -113,6 +117,12 @@ def baue(absender, art, objekt, daten, seq, zeitpunkt=None):
     if art == STATUS:
         if not (daten or {}).get("wert") or not (daten or {}).get("geometrie_hash"):
             raise ValueError("Status braucht 'wert' und 'geometrie_hash'.")
+    if art == SAMMEL:
+        objekte = (daten or {}).get("objekte") or {}
+        if not objekte or not all(objekte.values()):
+            raise ValueError("Sammelprüfung braucht 'objekte' {Objekt-ID: geometrie_hash}.")
+        if not daten.get("wert") and not (daten.get("kommentar") or "").strip():
+            raise ValueError("Sammelprüfung braucht 'wert' oder 'kommentar'.")
     return {
         "schema": SCHEMA,
         "id": uuid.uuid4().hex,

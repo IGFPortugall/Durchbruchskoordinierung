@@ -409,7 +409,18 @@ class Werkzeug(forms.WPFWindow):
             self.koord = dict((oid, self.zustand.gesamtstatus(oid)["wirkung"]) for oid in self.zustand.objekte)
             self.alles_zeichnen()
             if self._ersteller():
-                self.melden("%d Durchbrüche der Koordinations-Familien im Modell gelesen." % len(self.plan.objekte))
+                text = "%d Durchbrüche der Koordinations-Familien im Modell gelesen." % len(self.plan.objekte)
+                try:   # Prüfstatus als Shared-Parameter in die eigenen Durchbrüche (Filter/Farbe in Revit)
+                    from . import rueckfluss
+                    geaendert, uebersprungen = rueckfluss.aktualisieren(doc, self.plan, self.zustand, firma)
+                    if geaendert:
+                        text += " Prüfstatus an %d Durchbrüchen aktualisiert (DBK_Status …)." % geaendert
+                    if uebersprungen:
+                        text += " %d gerade von Kollegen ausgeliehen – beim nächsten Einlesen." % uebersprungen
+                except Exception as e:
+                    self.log("Prüfstatus nach Revit: %s\n%s" % (e, traceback.format_exc()))
+                    text += " Prüfstatus konnte nicht nach Revit geschrieben werden (%s)." % e
+                self.melden(text)
             else:
                 self.melden("Bereit.")
         self.auftrag("Modell und Projektordner einlesen", f)

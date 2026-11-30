@@ -254,7 +254,12 @@ def runden_fuellen(ordner, uhr):
     schreibe(uhr, tga, "12-01 11:00", "pruefrunde_gestartet", None, {"runde": "R2", "name": "Runde 2", "frist": "2026-12-12"})
     schreibe(uhr, tga, "12-01 11:00", "stand_eingereicht", None, {
         "stand": "S1", "runde": "R2", "mitglieder": ["Y:a", "Y:b"], "objekte": {"Y:a": a2, "Y:b": b2}})
-    # zweite Momentaufnahme in einem eigenen Ordner wäre unnötig: die Sollwerte zeigen den Stand nach R2;
+    # Sammelprüfung: Tragwerk gibt a und b mit einem Kommentar frei; danach ein gemeinsamer Kommentar ohne Status
+    twp = Ablage(ordner, Absender("Tragwerk Z", "W", "TWP"))
+    schreibe(uhr, twp, "12-01 12:00", "sammel", None, {
+        "objekte": {"Y:a": a["geometrie_hash"], "Y:b": b2["geometrie_hash"]}, "wert": "freigegeben", "kommentar": "Passt"})
+    schreibe(uhr, twp, "12-01 12:05", "sammel", None, {
+        "objekte": {"Y:a": a["geometrie_hash"], "Y:b": b2["geometrie_hash"]}, "wert": None, "kommentar": "Bitte Brandschutz beachten"})
     # „c erneut fehlend → weg“ prüft test_zustand.py
 
 
