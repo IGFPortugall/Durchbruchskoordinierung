@@ -76,7 +76,9 @@ class Plan(object):
 
 
 def einreichen_planen(doc, einst, pruefset, fortschritt=None):
+    from dbk_core.geometrie import innerhalb_toleranz
     ablage, z = zustand_laden(einst["projektordner"])
+    toleranz = z.projekt.toleranz_mm
     kuerzel = einst["modellkuerzel"] or doc.Title
     firmenkuerzel = einst.get("rolle") or "DB"
     ebenen = sammeln.ebenen(doc, pruefset.get("geschosse"))
@@ -94,11 +96,13 @@ def einreichen_planen(doc, einst, pruefset, fortschritt=None):
         plan.objekte[oid] = d
         plan.element_ids[oid] = e.Id
         alt = z.objekte.get(oid)
-        if alt is None:
-            plan.zustand[oid] = NEU
+        if alt is not None and alt.daten and alt.daten.get("nummer") and not d.get("nummer_markierung"):
+            d["nummer"] = alt.daten["nummer"]            # Nummer bleibt nach dem ersten Einreichen fest
+        if alt is None or alt.entfaellt:
+            plan.zustand[oid] = NEU if alt is None else GEOMETRIE
         elif alt.besitzer != einst["firma"]:
             plan.zustand[oid] = FREMD
-        elif alt.geometrie_hash != d["geometrie_hash"]:
+        elif alt.geometrie_hash != d["geometrie_hash"] and not innerhalb_toleranz(alt.daten, d, toleranz):
             plan.zustand[oid] = GEOMETRIE
         elif _vergleich(alt.daten) != _vergleich(d):
             plan.zustand[oid] = DATEN
@@ -114,7 +118,10 @@ def einreichen_planen(doc, einst, pruefset, fortschritt=None):
 
 
 def _vergleich(d):
-    return dict((k, v) for k, v in d.items() if k not in ("wirt",))
+    """Vergleichbare Sachdaten – Geometrie zählt über die Toleranz, nicht hier."""
+    weg = ("wirt", "geometrie", "geometrie_hash", "ausrichtung", "uk_mm", "ok_mm", "flaeche_m2", "groesse",
+           "masse_quelle", "nummer_markierung")
+    return dict((k, v) for k, v in d.items() if k not in weg)
 
 
 def einreichen_ausfuehren(einst, plan, rundenname=None, frist=None, auswahl=None, entfallen=True, stand=None):
@@ -140,6 +147,11 @@ def einreichen_ausfuehren(einst, plan, rundenname=None, frist=None, auswahl=None
             "geloescht": len(plan.entfallen) if entfallen else 0}
 
 
+def naechste_runde(z):
+    """„Runde n“ – fortlaufend über alle Runden des Projekts."""
+    return "Runde %d" % (len(z.runden) + 1)
+
+
 def stand_einreichen(einst, plan, stand, mitglieder, rundenname=None, frist=None):
     """Ein Ereignis für den ganzen Stand: alle Mitglieder, Objektdaten nur für Neue/Geänderte.
 
@@ -151,11 +163,12 @@ def stand_einreichen(einst, plan, stand, mitglieder, rundenname=None, frist=None
     ablage = Ablage(einst["projektordner"], absender(einst))
     ablage.lade_neue()
     z = berechne(ablage.alle(), projekt_laden(einst["projektordner"]))
-    vorher = set(oid for oid, o in z.objekte.items() if o.besitzer == einst["firma"] and o.stand == stand)
-    runde = None
-    if rundenname and zur_pruefung:
-        runde = "R-" + dbk_zeit.kompakt(dbk_zeit.jetzt_iso())[:15]
-        ablage.schreibe("pruefrunde_gestartet", None, {"runde": runde, "name": rundenname, "frist": frist})
+    vorher = set(oid for oid, o in z.objekte.items()
+                 if o.besitzer == einst["firma"] and o.stand == stand and not o.entfaellt)
+    # Jedes Einreichen ist eine neue Prüfrunde – auch ohne Neues oder Geändertes
+    runde = "R-" + dbk_zeit.kompakt(dbk_zeit.jetzt_iso())[:15]
+    ablage.schreibe("pruefrunde_gestartet", None, {"runde": runde, "name": rundenname or naechste_runde(z),
+                                                    "frist": frist or None, "stand": stand})
     ablage.schreibe("stand_eingereicht", None, {"stand": stand, "runde": runde, "mitglieder": sorted(mitglieder),
                                                  "objekte": objekte})
     return {"runde": runde, "neu": len([o for o in mitglieder if plan.zustand[o] == NEU]),

@@ -197,3 +197,17 @@ label.p-klein { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .sp-auto { display: block; font-size: 12px; color: var(--text-2); margin: 2px 0 8px; }
 .mess-text { position: absolute; transform: translate(-50%, -120%); background: #185fa5; color: #fff; font-size: 12px; font-weight: 600;
   padding: 2px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+
+/* Projekt-Einstellungen */
+.dialog:has(.pe-tabelle) { width: 560px; max-height: 86vh; overflow: auto; }
+.pe-tabelle { display: grid; grid-template-columns: 80px 1fr 150px 32px; gap: 6px; align-items: center; }
+.pe-tabelle.pe-status { grid-template-columns: 1fr 200px 32px; }
+.pe-tabelle button { height: 32px; padding: 0; }
+.dialog .fehler { color: var(--nein); font-size: 12px; margin: 0; min-height: 0; }
+.dialog .fehler:empty { display: none; }
+.dialog button.haupt { background: #be0a26; border-color: #be0a26; color: #fff; font-weight: 600; }
+
+/* Entfällt: fehlt in der letzten Einreichung, nur noch zur Info */
+.eintrag.entfaellt .nr, .eintrag.entfaellt .info { text-decoration: line-through; color: var(--text-2); }
+.eintrag.entfaellt { opacity: .75; }
+.hinweis-zeile { font-size: 12px; color: #854F0B; background: #fff4e5; border: 1px solid #f3d9b1; border-radius: 8px; padding: 6px 10px; margin: 4px 0 8px; }

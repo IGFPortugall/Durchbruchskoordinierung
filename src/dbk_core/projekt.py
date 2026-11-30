@@ -46,14 +46,23 @@ STANDARD_STATUS = [
 ]
 
 _FEHLT = object()
+TOLERANZ_MM = 10.0
+_BEKANNT = ("id", "name", "angelegt_von", "rollen", "pflicht", "toleranz_mm", "status", "standard", "regeln", "viewer")
 
 
 class Projekt(object):
 
     def __init__(self, daten=None):
         daten = daten or {}
+        self._rest = dict((k, v) for k, v in daten.items() if k not in _BEKANNT)   # unbekannte Felder bleiben erhalten
+        self.id = daten.get("id", "")
         self.name = daten.get("name", "")
+        self.angelegt_von = daten.get("angelegt_von", "")   # Firma, die die Einstellungen ändern darf
         self.rollen = list(daten.get("rollen", []))
+        # Prüfpflicht je Rolle: {"ARC": "pflicht", "TWP": "pflicht", "BH": "info"} – gilt für alle Durchbrüche.
+        # Ohne ``pflicht`` gelten die älteren Regeln (standard/regeln).
+        self.pflicht = dict((r, s) for r, s in (daten.get("pflicht") or {}).items() if s in _STUFE)
+        self.toleranz_mm = float(daten.get("toleranz_mm", TOLERANZ_MM))
         self.standard = dict(daten.get("standard", {}))
         self.regeln = list(daten.get("regeln", []))
         self.viewer = dict(daten.get("viewer", {}))  # Anzeige-Einstellungen, z. B. versatz_mm
@@ -77,8 +86,14 @@ class Projekt(object):
 
     def als_dict(self):
         eigene = [s for s in self.status if s["id"] not in ("freigegeben", "abgelehnt")]
-        return {"name": self.name, "rollen": self.rollen, "status": eigene,
-                "standard": self.standard, "regeln": self.regeln, "viewer": self.viewer}
+        d = dict(self._rest)
+        d.update({"name": self.name, "rollen": self.rollen, "status": eigene,
+                  "standard": self.standard, "regeln": self.regeln, "viewer": self.viewer,
+                  "toleranz_mm": self.toleranz_mm})
+        for k, v in (("id", self.id), ("angelegt_von", self.angelegt_von), ("pflicht", self.pflicht)):
+            if v:
+                d[k] = v
+        return d
 
     def speichern(self, pfad):
         text = json.dumps(self.als_dict(), ensure_ascii=False, indent=2, sort_keys=True)
@@ -99,6 +114,8 @@ class Projekt(object):
 
     def beteiligung(self, objektdaten):
         """dict Rolle -> "pflicht" | "info" für ein Prüfobjekt."""
+        if self.pflicht:
+            return dict(self.pflicht)
         ergebnis = {}
         normale_passend = False
         for regel in self.regeln:

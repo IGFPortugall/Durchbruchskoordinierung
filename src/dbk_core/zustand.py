@@ -14,6 +14,7 @@ Regeln:
 from __future__ import unicode_literals
 
 from . import ereignisse as ev
+from .geometrie import innerhalb_toleranz
 from .projekt import BLOCKIERT, FREIGABE, OFFEN, PFLICHT
 
 IN_PRUEFUNG = "in_pruefung"
@@ -30,7 +31,8 @@ class ObjektZustand(object):
         self.geloescht = False
         self.runden = []             # IDs der Prüfrunden, in denen es eingereicht wurde
         self.stand = None            # Name des Stands beim letzten Einreichen
-        self.einreichung = None      # bei der letzten Stand-Einreichung: "neu" | "geaendert" | "unveraendert"
+        self.einreichung = None      # bei der letzten Stand-Einreichung: "neu" | "geaendert" | "unveraendert" | "entfaellt"
+        self.entfaellt = False       # fehlte in der letzten Einreichung seines Stands – sichtbar, nicht prüfbar
         self.letzte_einreichung = None   # Sortierschlüssel
         self.entscheidungen = {}     # Rolle -> letztes Status-Ereignis
         self.verlauf = []            # alle Ereignisse zu diesem Objekt (Chat + Status)
@@ -110,6 +112,8 @@ class Zustand(object):
         ergebnis = []
         for oid in sorted(self.objekte):
             o = self.objekte[oid]
+            if o.entfaellt:
+                continue
             if rolle is not None and self._wartet_auf_pruefer(o, rolle):
                 ergebnis.append(oid)
             elif firma is not None and o.besitzer == firma and self._wartet_auf_ersteller(o):
@@ -162,6 +166,7 @@ def _stand_eingereicht(z, alle, e):
             if o.besitzer != firma:
                 continue
             war_aktiv = o.daten is not None and not o.geloescht
+            neu_daten = _mit_toleranz(z, o, neu_daten) if war_aktiv else neu_daten
             if war_aktiv and o.geometrie_hash == neu_daten.get("geometrie_hash"):
                 o.einreichung = "unveraendert"
             else:
@@ -179,12 +184,33 @@ def _stand_eingereicht(z, alle, e):
                 continue                    # Unverändert geht nur für Bestehendes
             o.einreichung = "unveraendert"
         o.stand = stand
+        o.entfaellt = False
         anzahl += 1
+    # Fehlt ein Durchbruch: eine Runde lang „entfällt“ (sichtbar, nicht mehr prüfbar), beim nächsten Mal weg
+    entfallen = 0
     for oid, o in alle.items():
         if o.besitzer == firma and o.stand == stand and not o.geloescht and oid not in mitglieder:
-            o.geloescht = True
+            if o.entfaellt:
+                o.geloescht = True
+            else:
+                o.entfaellt = True
+                o.einreichung = "entfaellt"
+                entfallen += 1
     z.staende["%s|%s" % (firma, d["stand"])] = {"firma": firma, "stand": d["stand"], "zeit": e["zeit"],
-                                                "runde": runde, "anzahl": anzahl}
+                                                "runde": runde, "anzahl": anzahl, "entfallen": entfallen}
+    if runde and runde in z.runden:
+        z.runden[runde].update({"stand": d["stand"], "anzahl": anzahl, "entfallen": entfallen,
+                                "person": e["name"], "eingereicht": e["zeit"]})
+
+
+def _mit_toleranz(z, o, neu):
+    """Liegt die neue Geometrie innerhalb der Projekt-Toleranz, behält das Objekt seinen
+    bisherigen geometrie_hash – die Prüfungen bleiben gültig."""
+    if o.daten is None or o.geometrie_hash == neu.get("geometrie_hash"):
+        return neu
+    if innerhalb_toleranz(o.daten, neu, z.projekt.toleranz_mm):
+        return dict(neu, geometrie_hash=o.geometrie_hash)
+    return neu
 
 
 def berechne(ereignisse, projekt):
@@ -253,7 +279,8 @@ def berechne(ereignisse, projekt):
             if art == ev.GELOESCHT:
                 o.geloescht = True
             else:
-                o.daten = dict(e["daten"]["objekt"])
+                neu = e["daten"]["objekt"]
+                o.daten = dict(_mit_toleranz(z, o, neu) if (o.daten is not None and not o.geloescht) else neu)
                 if art == ev.EINGEREICHT:
                     o.geloescht = False
                     o.letzte_einreichung = ev.sortierschluessel(e)

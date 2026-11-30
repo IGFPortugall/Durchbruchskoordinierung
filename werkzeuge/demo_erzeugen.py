@@ -228,6 +228,36 @@ def kanten_fuellen(ordner, uhr):
         "stand": "S3", "runde": None, "mitglieder": ["X:s5"], "objekte": {"X:s5": s["S5"]}})
 
 
+# Neue Projekte: Prüfpflicht je Rolle (keine Regeln), Toleranz 10 mm
+PROJEKT_ROLLEN = dict(PROJEKT, name="Runden-Test", regeln=[], standard={}, toleranz_mm=10,
+                      pflicht={"ARC": "pflicht", "TWP": "pflicht", "BH": "info"})
+
+
+def runden_fuellen(ordner, uhr):
+    """Toleranz, „entfällt“ und Runden: S1 mit a, b, c; a 8 mm verschoben (bleibt geprüft),
+    b 20 mm (neu prüfen), c fehlt (entfällt), danach fehlt c erneut (weg)."""
+    tga = Ablage(ordner, Absender("IGF", "T", "TGA"))
+    arc = Ablage(ordner, Absender("Architekt XY", "A", "ARC"))
+
+    def o(nr, x, dx=0):
+        g = {"min": [x + dx, 0, 2000], "max": [x + dx + 400, 250, 2300], "form": "rechteck",
+             "masse": {"breite": 400, "hoehe": 300}}
+        return {"nummer": nr, "ebene": "E", "geometrie": g, "geometrie_hash": geometrie_hash(g)}
+
+    a, b, c = o("1", 0), o("2", 1000), o("3", 2000)
+    schreibe(uhr, tga, "12-01 10:00", "pruefrunde_gestartet", None, {"runde": "R1", "name": "Runde 1", "frist": None})
+    schreibe(uhr, tga, "12-01 10:00", "stand_eingereicht", None, {
+        "stand": "S1", "runde": "R1", "mitglieder": ["Y:a", "Y:b", "Y:c"], "objekte": {"Y:a": a, "Y:b": b, "Y:c": c}})
+    for oid, d, wert in (("Y:a", a, "freigegeben"), ("Y:b", b, "freigegeben"), ("Y:c", c, "abgelehnt")):
+        schreibe(uhr, arc, "12-01 10:05", "status", oid, {"wert": wert, "geometrie_hash": d["geometrie_hash"]})
+    a2, b2 = o("1", 0, 8), o("2", 1000, 20)
+    schreibe(uhr, tga, "12-01 11:00", "pruefrunde_gestartet", None, {"runde": "R2", "name": "Runde 2", "frist": "2026-12-12"})
+    schreibe(uhr, tga, "12-01 11:00", "stand_eingereicht", None, {
+        "stand": "S1", "runde": "R2", "mitglieder": ["Y:a", "Y:b"], "objekte": {"Y:a": a2, "Y:b": b2}})
+    # zweite Momentaufnahme in einem eigenen Ordner wäre unnötig: die Sollwerte zeigen den Stand nach R2;
+    # „c erneut fehlend → weg“ prüft test_zustand.py
+
+
 def sollwerte(ordner, projekt):
     leser = Ablage(ordner)
     leser.lade_neue()
@@ -250,6 +280,9 @@ def sollwerte(ordner, projekt):
             "staende": dict((oid, o.stand) for oid, o in z.objekte.items()),
             "einreichung": dict((oid, o.einreichung) for oid, o in z.objekte.items()),
             "stand_uebersicht": z.staende,
+            "entfaellt": dict((oid, o.entfaellt) for oid, o in z.objekte.items()),
+            "runden_info": dict((r, dict((k, d.get(k)) for k in ("stand", "anzahl", "entfallen", "person")))
+                                for r, d in z.runden.items()),
         },
     }
 
@@ -272,14 +305,18 @@ def main():
         demo_fuellen(DEMO, uhr)
 
         kanten = tempfile.mkdtemp(prefix="dbk_kanten_")
+        runden = tempfile.mkdtemp(prefix="dbk_runden_")
         try:
             kanten_fuellen(kanten, uhr)
+            runden_fuellen(runden, uhr)
             fixtures = {"szenarien": {
                 "demo": sollwerte(DEMO, projekt),
                 "kanten": sollwerte(kanten, projekt),
+                "runden": sollwerte(runden, Projekt(PROJEKT_ROLLEN)),
             }}
         finally:
             shutil.rmtree(kanten, ignore_errors=True)
+            shutil.rmtree(runden, ignore_errors=True)
         json_schreiben(FIXTURES, fixtures)
     finally:
         uhr.zurueck()

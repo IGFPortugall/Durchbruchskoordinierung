@@ -289,9 +289,15 @@
             <StackPanel DockPanel.Dock="Top">
               <TextBlock x:Name="e_titel" Text="Zusammenfassung" FontSize="15" FontWeight="SemiBold"/>
               <TextBlock x:Name="e_zusammenfassung" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="20"/>
-              <StackPanel x:Name="e_runde_box">
-                <TextBlock Style="{StaticResource Etikett}" Text="Prüfrunde"/>
-                <TextBox x:Name="e_runde" Width="420" HorizontalAlignment="Left"/>
+              <StackPanel x:Name="e_runde_box" Orientation="Horizontal">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Etikett}" Text="Prüfrunde (jedes Einreichen ist eine neue Runde)"/>
+                  <TextBox x:Name="e_runde" Width="300" HorizontalAlignment="Left"/>
+                </StackPanel>
+                <StackPanel Margin="16,0,0,0">
+                  <TextBlock Style="{StaticResource Etikett}" Text="Frist für die Prüfung (optional)"/>
+                  <DatePicker x:Name="e_frist" Width="160" HorizontalAlignment="Left"/>
+                </StackPanel>
               </StackPanel>
               <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                 <Button x:Name="e_los" Style="{StaticResource Haupt}" Content="Einreichen" Padding="18,8"/>

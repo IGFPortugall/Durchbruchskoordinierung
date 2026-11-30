@@ -100,12 +100,14 @@ class Handler(SimpleHTTPRequestHandler):
         if not url.path.startswith("/projekt/"):
             return self._json(404, {"fehler": "nicht gefunden"})
         rel = posixpath.normpath(unquote(url.path[len("/projekt/"):]))
-        if not rel.startswith(SCHREIBBAR):
+        # Projekt-Einstellungen sind die einzige Datei, die überschrieben werden darf (ausdrücklich angefordert)
+        einstellungen = rel == "projekt.json" and self.headers.get("X-Ueberschreiben") == "1"
+        if not rel.startswith(SCHREIBBAR) and not einstellungen:
             return self._json(403, {"fehler": "hier darf nicht geschrieben werden"})
         ziel = sicherer_pfad(self.projekt, rel)
         if not ziel:
             return self._json(403, {"fehler": "ungültiger Pfad"})
-        if os.path.exists(ziel):
+        if os.path.exists(ziel) and not einstellungen:
             return self._json(409, {"fehler": "Datei existiert bereits"})
         laenge = int(self.headers.get("Content-Length", "0"))
         roh = self.rfile.read(laenge)

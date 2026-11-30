@@ -265,7 +265,8 @@ class Pruefleiste(forms.WPFPanel):
         ergebnis, zahlen = [], {"offen": 0, "blockiert": 0, "freigabe": 0, "ich": len(warten)}
         for oid, o in z.objekte.items():
             gs = z.gesamtstatus(oid)
-            zahlen[gs["wirkung"]] = zahlen.get(gs["wirkung"], 0) + 1
+            if not o.entfaellt:
+                zahlen[gs["wirkung"]] = zahlen.get(gs["wirkung"], 0) + 1
             if ich and oid not in warten:
                 continue
             if filt and gs["wirkung"] != filt:
@@ -302,8 +303,8 @@ class Pruefleiste(forms.WPFPanel):
             nr.Text = d.get("nummer") or oid
             nr.FontWeight = FontWeights.SemiBold
             st = TextBlock()
-            st.Text = "   " + self._status_name(gs)
-            st.Foreground = FARBE.get(gs["wirkung"], GRAU)
+            st.Text = "   " + ("entfällt" if o.entfaellt else self._status_name(gs))
+            st.Foreground = GRAU if o.entfaellt else FARBE.get(gs["wirkung"], GRAU)
             oben.Children.Add(nr)
             oben.Children.Add(st)
             if o.einreichung in ("neu", "geaendert"):
@@ -380,8 +381,11 @@ class Pruefleiste(forms.WPFPanel):
         d = o.daten or {}
         gs = self.zustand.gesamtstatus(o.id)
         self.d_nummer.Text = d.get("nummer") or o.id
-        self.d_status.Text = self._status_name(gs)
-        self.d_status.Foreground = FARBE.get(gs["wirkung"], GRAU)
+        self.d_status.Text = "entfällt" if o.entfaellt else self._status_name(gs)
+        self.d_status.Foreground = GRAU if o.entfaellt else FARBE.get(gs["wirkung"], GRAU)
+        if o.entfaellt:                       # fehlt in der letzten Einreichung: nur noch zur Info
+            for k in (self.d_frei, self.d_ab, self.d_weitere):
+                k.IsEnabled = False
         zeilen = [masse_text(d), " · ".join(x for x in (d.get("ebene"), wirt_text(d)) if x),
                   "Stand „%s“ · %s%s" % (o.stand or "Ohne Stand", o.besitzer,
                                          (" · " + d["revit_modell"]) if d.get("revit_modell") else "")]

@@ -334,7 +334,7 @@ class Werkzeug(forms.WPFWindow):
             name = forms.ask_for_string(default=os.path.basename(ordner), prompt="Projektname:", title="Neues Projekt")
             if not name:
                 return
-            einstellungen.projekt_anlegen(ordner, name)
+            einstellungen.projekt_anlegen(ordner, name, (self.p_firma.Text or "").strip())
             self._rollen_laden()
         projekt_id = einstellungen.projekt_id_sichern(ordner)
         neuer_name = (self.p_projektname.Text or "").strip()
@@ -745,16 +745,19 @@ class Werkzeug(forms.WPFWindow):
         if e["daten"]:
             zeilen.append("•  %d nur Daten geändert (z. B. Nummer) – Entscheidungen gelten weiter" % len(e["daten"]))
         if e["entfaellt"]:
-            zeilen.append("•  %d nicht mehr in der Ansicht – fallen aus der Koordination heraus" % len(e["entfaellt"]))
+            zeilen.append("•  %d nicht mehr in der Ansicht – werden eine Runde lang als „entfällt“ gezeigt, danach entfernt"
+                          % len(e["entfaellt"]))
         if e["fremd"]:
             zeilen.append("•  %d gehören einer anderen Firma – werden nicht eingereicht" % len(e["fremd"]))
         zeilen.append("")
         zeilen.append("Modelle und Pläne für den Viewer laufen getrennt über den Reiter „Ansichten“.")
         self.e_zusammenfassung.Text = "\n".join(zeilen)
-        pruefen = bool(e["neu"] or e["geaendert"])
-        self.e_runde_box.Visibility = Visibility.Visible if pruefen else Visibility.Collapsed
-        if not (self.e_runde.Text or "").strip():
-            self.e_runde.Text = "Prüfrunde %s" % time.strftime("%d.%m.%Y")
+        # Jedes Einreichen ist eine neue Runde: „Runde n“, Frist optional
+        self.e_runde_box.Visibility = Visibility.Visible
+        vorschlag = aktionen.naechste_runde(self.zustand) if self.zustand is not None else "Runde 1"
+        if not (self.e_runde.Text or "").strip() or getattr(self, "_runde_vorschlag", None) == self.e_runde.Text:
+            self.e_runde.Text = vorschlag
+        self._runde_vorschlag = vorschlag
         self.e_los.IsEnabled = bool(n_mit or e["entfaellt"])
         self.e_los.Content = "Stand „%s“ einreichen" % s["name"]
         eingereicht = self.zustand is not None and ("%s|%s" % (self.einst["firma"], s["name"])) in self.zustand.staende \
@@ -774,10 +777,8 @@ class Werkzeug(forms.WPFWindow):
                 "In der Ansicht ist kein Durchbruch sichtbar.\nStand „%s“ trotzdem einreichen? Alle bisher eingereichten "
                 "Durchbrüche dieses Stands fallen dann heraus." % s["name"], yes=True, no=True):
             return
-        runde = (self.e_runde.Text or "").strip()
-        if (e["neu"] or e["geaendert"]) and not runde:
-            self.melden("Bitte einen Namen für die Prüfrunde angeben.", fehler=True)
-            return
+        runde = (self.e_runde.Text or "").strip() or None
+        frist = self.e_frist.SelectedDate.ToString("yyyy-MM-dd") if self.e_frist.SelectedDate else None
 
         def f(uiapp):
             doc = uiapp.ActiveUIDocument.Document
@@ -789,7 +790,7 @@ class Werkzeug(forms.WPFWindow):
                 self._mitglieder_lesen(doc)
                 mitglieder = self._mitglieder()
                 fs.schritt(2, "%d Durchbrüche" % len(mitglieder))
-                r = aktionen.stand_einreichen(self.einst, self.plan, s["name"], mitglieder, rundenname=runde)
+                r = aktionen.stand_einreichen(self.einst, self.plan, s["name"], mitglieder, rundenname=runde, frist=frist)
                 fs.fertig()
                 fs.detail("%d neu, %d geändert, %d unverändert, %d entfallen." % (r["neu"], r["geaendert"], r["unveraendert"], r["entfallen"]))
             self.log("Stand „%s“: %d neu, %d geändert, %d unverändert, %d entfallen (Runde „%s“)."

@@ -67,11 +67,17 @@ einen neuen Namen (Hash der Quelldatei).
 **Stand als Momentaufnahme** (`stand_eingereicht`, ein Ereignis je Einreichung, `objekt` = `null`):
 
 - `mitglieder`: alle Objekte, die jetzt zum Stand gehören (in Revit: in der 3D-Ansicht des Stands sichtbar).
-- `objekte`: Objektdaten nur für neue und geänderte Objekte. Gleicher `geometrie_hash` wie bisher =
-  reiner Datenabgleich (zählt nicht als erneute Einreichung, Entscheidungen bleiben gültig).
+- `objekte`: Objektdaten nur für neue und geänderte Objekte. Gleicher `geometrie_hash` wie bisher –
+  oder Lage und Maße innerhalb der **Projekt-Toleranz** (`toleranz_mm`, je Richtung bzw. Maß, Drehung
+  zählt immer als geändert) – = reiner Datenabgleich: Das Objekt behält seinen bisherigen
+  `geometrie_hash`, die Entscheidungen bleiben gültig.
 - Mitglieder ohne Eintrag in `objekte` werden als „unverändert“ bestätigt (nur bestehende Objekte der Firma).
-- Objekte der Firma, die bisher zu diesem Stand gehörten und in `mitglieder` fehlen, fallen heraus.
-- Je Objekt wird `einreichung` = `neu` / `geaendert` / `unveraendert` aus der letzten Momentaufnahme gemerkt.
+- Objekte der Firma, die bisher zu diesem Stand gehörten und in `mitglieder` fehlen, **entfallen**: eine
+  Runde lang sichtbar (`entfaellt`, nicht mehr prüfbar, nicht unter „wartet auf“); fehlen sie in der
+  nächsten Momentaufnahme erneut, fallen sie heraus.
+- Je Objekt wird `einreichung` = `neu` / `geaendert` / `unveraendert` / `entfaellt` aus der letzten Momentaufnahme gemerkt.
+- Jede Einreichung ist eine eigene Prüfrunde: vorher `pruefrunde_gestartet` mit `name` („Runde n“),
+  optional `frist` und `stand`; die Runde bekommt Anzahl, Entfallene und die einreichende Person.
 - `stand` = `""` steht für „ohne Stand“.
 
 `kontext` (optional) im Status: Modellversionen, gegen die geprüft wurde, z. B.
@@ -86,7 +92,7 @@ Pflicht ist nur `geometrie_hash`. Empfohlen:
 
 ```json
 {
-  "nummer": "TGA-2_OG01-0042",
+  "nummer": "123456",
   "kategorie": "Allgemeines Modell", "familie": "IGF_Durchbruch_Rechteck", "typ": "Wand",
   "ebene": "2_OG01",
   "revit_unique_id": "...", "ifc_guid": "...", "modell": "HLS",
@@ -127,8 +133,9 @@ SHA-1 über kanonisches JSON (`sort_keys`, Trenner `,` `:`) von
 1. Ein Objekt gehört der Firma, die es zuerst eingereicht hat. `geaendert`/`geloescht`/`eingereicht`
    anderer Firmen werden ignoriert.
 2. `geloescht` entfernt das Objekt aus allen Listen (neu `eingereicht` holt es zurück).
-3. Je Rolle gilt die letzte `status`-Entscheidung – nur wenn ihr `geometrie_hash` zum aktuellen passt.
-4. Beteiligung je Rolle (`pflicht` / `info`) aus `projekt.json` (siehe `projekt.py`).
+3. Je Rolle gilt die letzte `status`-Entscheidung – nur wenn ihr `geometrie_hash` zum aktuellen passt
+   (innerhalb der Toleranz bleibt der Hash erhalten, siehe oben).
+4. Beteiligung je Rolle (`pflicht` / `info`) aus `projekt.json`: `pflicht` je Rolle, sonst die älteren Regeln.
 5. Gesamtstatus:
    - eine Pflichtrolle mit Status der Wirkung `blockiert` → dieser Status (z. B. `abgelehnt`)
    - alle Pflichtrollen mit Wirkung `freigabe` → `freigegeben`
@@ -145,14 +152,10 @@ SHA-1 über kanonisches JSON (`sort_keys`, Trenner `,` `:`) von
   "id": "3c0d…",
   "name": "Beispielprojekt",
   "rollen": [{"id": "ARC", "name": "Architektur"}, {"id": "TWP", "name": "Tragwerk"}],
+  "angelegt_von": "Beispiel-Planer",
   "status": [{"id": "zurueckgestellt", "name": "Zurückgestellt", "wirkung": "offen", "farbe": "#854F0B"}],
-  "standard": {"ARC": "pflicht"},
-  "regeln": [
-    {"name": "Wand tragend", "wenn": {"wirt.kategorie": "Wände", "wirt.tragend": true},
-     "rollen": {"ARC": "pflicht", "TWP": "pflicht", "TGA": "info"}},
-    {"name": "Groß", "zusatz": true, "wenn": {"flaeche_m2": {"gt": 1.0}},
-     "rollen": {"BH": "pflicht"}}
-  ]
+  "pflicht": {"ARC": "pflicht", "TWP": "pflicht", "BH": "info"},
+  "toleranz_mm": 10
 }
 ```
 
@@ -163,7 +166,12 @@ SHA-1 über kanonisches JSON (`sort_keys`, Trenner `,` `:`) von
   sich jeder Rechner selbst, je Revit-Modell.
 - `freigegeben` (Wirkung `freigabe`) und `abgelehnt` (Wirkung `blockiert`) sind immer vorhanden.
 - Wirkungen: `freigabe`, `blockiert`, `offen`.
-- Normale Regeln: alle passenden vereinigt; passt keine, gilt `standard`.
+- `pflicht`: Prüfpflicht je Rolle (`pflicht` / `info`; nicht genannt = nicht beteiligt) – gilt für
+  alle Durchbrüche. Gepflegt im Viewer unter „Projekt ⚙“; ändern darf nur `angelegt_von` (ältere
+  Projekte ohne Eintrag: wer zuerst speichert). Es ist die einzige Datei, die überschrieben wird.
+- `toleranz_mm`: Toleranz für „unverändert“, Standard 10.
+- Ältere Projekte ohne `pflicht` nutzen weiter `standard` und `regeln`:
+  normale Regeln: alle passenden vereinigt; passt keine, gilt `standard`.
   Zusatz-Regeln gelten immer zusätzlich. `pflicht` schlägt `info`.
 - Bedingungen: Punkt-Pfad in die Objektdaten; Wert = Gleichheit, oder
   `{"gt"|"gte"|"lt"|"lte"|"ne": x}`, `{"in": [...]}`.

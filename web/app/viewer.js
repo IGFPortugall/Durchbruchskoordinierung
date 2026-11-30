@@ -39,7 +39,7 @@ export function klassenName(klasse) {
   return (KLASSEN[klasse] || [klasse.replace(/^IFC/, "").toLowerCase(), "Sonstiges"])[0];
 }
 
-export const FARBE = { freigabe: 0x639922, blockiert: 0xe24b4a, offen: 0xef9f27 };
+export const FARBE = { freigabe: 0x639922, blockiert: 0xe24b4a, offen: 0xef9f27, entfaellt: 0xa1a1aa };
 const FARBE_AUSWAHL = 0x185fa5;
 const SCHNITTHOEHE = 1.0; // Grundriss: Schnitt 1,00 m über OKFF
 
@@ -651,7 +651,9 @@ export class Viewer {
       const form = this._durchbruchForm(o.daten);
       const geo = form.geo;
       const farbe = FARBE[o.wirkung] ?? FARBE.offen;
-      const mat = new THREE.MeshLambertMaterial({ color: farbe, emissive: farbe, emissiveIntensity: 0.25 });
+      const weg = o.wirkung === "entfaellt";     // entfällt: grau und durchscheinend
+      const mat = new THREE.MeshLambertMaterial({ color: farbe, emissive: farbe, emissiveIntensity: 0.25,
+        transparent: weg, opacity: weg ? 0.35 : 1 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(form.mitte);
       mesh.quaternion.copy(form.drehung);

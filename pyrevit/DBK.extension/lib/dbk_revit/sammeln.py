@@ -398,12 +398,14 @@ def objektdaten(element, modellkuerzel, firmenkuerzel, ebenenliste, wirtsuche, p
 
     geometrie = {"min": gmin, "max": gmax, "form": form, "masse": masse}
     mark = element.get_Parameter(DB.BuiltInParameter.ALL_MODEL_MARK)
-    nummer = (mark.AsString() if mark else None) or "%s-%d" % (firmenkuerzel, eid(element.Id))
+    markierung = (mark.AsString() if mark else None) or ""
+    nummer = markierung.strip() or str(eid(element.Id))     # Markierung, sonst Revit-Element-ID
     ifc = element.get_Parameter(DB.BuiltInParameter.IFC_GUID)
     ebene = ebene_fuer(gmin[2], ebenenliste)
     okff = next((e["hoehe_mm"] for e in ebenenliste if e["name"] == ebene), 0)
     return {
         "nummer": nummer,
+        "nummer_markierung": bool(markierung.strip()),
         "kategorie": element.Category.Name, "familie": fam, "typ": typ,
         "ebene": ebene,
         "revit_unique_id": element.UniqueId, "revit_id": eid(element.Id),

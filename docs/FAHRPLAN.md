@@ -22,7 +22,7 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
 
 ---
 
-## Phase 5 – Prüfrunden nach den Anforderungen (Kern)
+## Phase 5 – Prüfrunden nach den Anforderungen (Kern) ✓ (gebaut)
 
 Änderungen am gemeinsamen Kern (Python und JavaScript gleich, mit Abgleichstests).
 

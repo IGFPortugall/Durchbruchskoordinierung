@@ -46,6 +46,11 @@ Bedienung:
     Weiter messen bis Esc; „Messen“ erneut klicken löscht die Messungen.
 - **Beschriftung** (Ansicht ⚙ › Darstellung): *Automatisch* zeigt Nummer · Größe für die Auswahl, unter der Maus
   und in Nahsicht – ohne Überdeckung; *Alle* oder *Aus* wählbar.
+- **Projekt ⚙** (oben): Projektname, Rollen mit Prüfpflicht (Pflicht / Info / nicht beteiligt – gilt für
+  alle Durchbrüche), weitere Status und die Toleranz für „unverändert“ (Standard 10 mm). Ändern darf nur die
+  Firma, die das Projekt angelegt hat.
+- **Prüfrunden**: Jedes Einreichen ist eine neue Runde („Runde n“, Frist optional). Durchbrüche, die innerhalb
+  der Toleranz liegen, bleiben geprüft; fehlende erscheinen eine Runde lang grau als „entfällt“.
 - **Seitenleiste links**: Modelle, Pläne (2D) und Durchbruch-Stände – je mit dem Auge schaltbar.
   Je Stand zeigen farbige Zahlen, wie viele in Prüfung, abgelehnt oder frei sind (Klick filtert).
   ⌖ am Modell: Kategorien, „bei mir nicht laden“ und **Ausrichten**: am genauesten **mit Punkten** – denselben

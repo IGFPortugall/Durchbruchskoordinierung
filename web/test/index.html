@@ -40,6 +40,9 @@ for (const [szenario, s] of Object.entries(fx.szenarien)) {
   pruefe(`${szenario}: Stände`, Object.fromEntries([...z.objekte].map(([k, o]) => [k, o.stand])), e.staende);
   pruefe(`${szenario}: Einreichungsart`, Object.fromEntries([...z.objekte].map(([k, o]) => [k, o.einreichung])), e.einreichung);
   pruefe(`${szenario}: Stand-Übersicht`, z.staende, e.stand_uebersicht);
+  pruefe(`${szenario}: entfällt`, Object.fromEntries([...z.objekte].map(([k, o]) => [k, o.entfaellt])), e.entfaellt);
+  pruefe(`${szenario}: Runden`, Object.fromEntries(Object.entries(z.runden).map(([r, d]) =>
+    [r, Object.fromEntries(["stand", "anzahl", "entfallen", "person"].map((k) => [k, d[k] ?? null]))])), e.runden_info);
 }
 pruefe("ordnername", ["Architekt XY", "IGF", "Büro/Müller & Co."].map(ordnername), ["Architekt_XY", "IGF", "Büro_Müller_Co"]);
 

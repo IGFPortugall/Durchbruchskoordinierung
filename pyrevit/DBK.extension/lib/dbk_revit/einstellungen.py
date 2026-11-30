@@ -209,26 +209,24 @@ PROJEKT_VORLAGE = {
         {"id": "BS", "name": "Brandschutz"}, {"id": "BH", "name": "Bauherr"},
     ],
     "status": [{"id": "zurueckgestellt", "name": "Zurückgestellt", "wirkung": "offen", "farbe": "#854F0B"}],
-    "standard": {"ARC": "pflicht"},
-    "regeln": [
-        {"name": "Wand tragend", "wenn": {"wirt.kategorie": "Wände", "wirt.tragend": True},
-         "rollen": {"ARC": "pflicht", "TWP": "pflicht", "TGA": "info"}},
-        {"name": "Decke", "wenn": {"wirt.kategorie": "Geschossdecken"},
-         "rollen": {"ARC": "pflicht", "TWP": "pflicht"}},
-        {"name": "Groß", "zusatz": True, "wenn": {"flaeche_m2": {"gt": 1.0}}, "rollen": {"BH": "pflicht"}},
-    ],
+    # Prüfpflicht je Rolle – gilt für alle Durchbrüche (in den Projekt-Einstellungen im Viewer änderbar)
+    "pflicht": {"ARC": "pflicht", "TWP": "pflicht", "BH": "info"},
+    "toleranz_mm": 10,
     "viewer": {"versatz_mm": [0, 0, 0]},
 }
 
 
-def projekt_anlegen(ordner, name):
-    """Legt projekt.json mit Standard-Rollen und -Regeln an. Überschreibt nichts."""
+def projekt_anlegen(ordner, name, firma=""):
+    """Legt projekt.json mit Standard-Rollen und Prüfpflicht an. Überschreibt nichts.
+    ``firma`` legt an und darf die Projekt-Einstellungen später ändern."""
     pfad = os.path.join(ordner, "projekt.json")
     if os.path.exists(pfad):
         return pfad
     daten = dict(PROJEKT_VORLAGE)
     daten["id"] = uuid.uuid4().hex
     daten["name"] = name
+    if firma:
+        daten["angelegt_von"] = firma
     text = json.dumps(daten, ensure_ascii=False, indent=2)
     if isinstance(text, bytes):
         text = text.decode("utf-8")

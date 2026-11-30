@@ -32,6 +32,13 @@ export class HttpZugang {
       { method: "PUT", body: inhalt });
     if (!r.ok) throw new Error(`Schreiben fehlgeschlagen (${r.status}): ${pfad}`);
   }
+
+  /** Nur für projekt.json (Projekt-Einstellungen): vorhandene Datei ersetzen. */
+  async ueberschreibe(pfad, inhalt) {
+    const r = await fetch(this.basis + "/projekt/" + pfad.split("/").map(encodeURIComponent).join("/"),
+      { method: "PUT", body: inhalt, headers: { "X-Ueberschreiben": "1" } });
+    if (!r.ok) throw new Error(`Speichern fehlgeschlagen (${r.status}): ${pfad}`);
+  }
 }
 
 export class OrdnerZugang {
@@ -84,6 +91,14 @@ export class OrdnerZugang {
     }
     const h = await ordner.getFileHandle(datei, { create: true });
     const w = await h.createWritable();   // schreibt in eine Hilfsdatei, ersetzt erst beim Schließen
+    await w.write(inhalt);
+    await w.close();
+  }
+
+  /** Nur für projekt.json (Projekt-Einstellungen): vorhandene Datei ersetzen. */
+  async ueberschreibe(pfad, inhalt) {
+    const h = await this.handle.getFileHandle(pfad, { create: true });
+    const w = await h.createWritable();
     await w.write(inhalt);
     await w.close();
   }

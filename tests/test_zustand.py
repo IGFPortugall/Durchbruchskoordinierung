@@ -166,7 +166,8 @@ class AblaufTest(OrdnerTest):
         self.tga.schreibe("stand_eingereicht", None, {"stand": "EG", "runde": None, "mitglieder": ["H:1", "H:2"],
                                                       "objekte": {"H:2": b2}})
         z = self.zustand()
-        self.assertEqual(sorted(z.objekte), ["H:1", "H:2"])                      # H:3 fällt heraus
+        self.assertEqual(sorted(z.objekte), ["H:1", "H:2", "H:3"])
+        self.assertTrue(z.objekte["H:3"].entfaellt)                             # H:3 fehlt: eine Runde „entfällt“
         self.assertEqual(z.objekte["H:1"].einreichung, "unveraendert")
         self.assertEqual(z.objekte["H:2"].einreichung, "unveraendert")          # gleicher Hash = Datenabgleich
         self.assertEqual(z.objekte["H:2"].daten["nummer"], "TGA-2b")
@@ -178,6 +179,28 @@ class AblaufTest(OrdnerTest):
         self.assertNotIn("IGF|EG", z.staende)
         with self.assertRaises(ValueError):
             self.tga.schreibe("stand_eingereicht", None, {"stand": "EG", "mitglieder": [], "objekte": {"H:9": a}})
+
+    def test_toleranz_und_entfaellt(self):
+        from dbk_core import Projekt, berechne
+        from dbk_core.geometrie import geometrie_hash, innerhalb_toleranz
+        p = Projekt({"rollen": [{"id": "ARC", "name": "A"}], "pflicht": {"ARC": "pflicht"}, "toleranz_mm": 10})
+
+        def o(x):
+            g = {"min": [x, 0, 0], "max": [x + 400, 250, 300], "form": "rechteck", "masse": {"breite": 400, "hoehe": 300}}
+            return {"nummer": "1", "geometrie": g, "geometrie_hash": geometrie_hash(g)}
+        self.assertTrue(innerhalb_toleranz(o(0), o(10), 10))
+        self.assertFalse(innerhalb_toleranz(o(0), o(11), 10))
+        self.tga.schreibe("stand_eingereicht", None, {"stand": "S", "mitglieder": ["H:1", "H:2"], "objekte": {"H:1": o(0), "H:2": o(5000)}})
+        self.arc.schreibe("status", "H:1", {"wert": "freigegeben", "geometrie_hash": o(0)["geometrie_hash"]})
+        self.tga.schreibe("stand_eingereicht", None, {"stand": "S", "mitglieder": ["H:1"], "objekte": {"H:1": o(9)}})
+        z = berechne(self.leser().alle(), p)
+        self.assertEqual(z.gesamtstatus("H:1")["status"], "freigegeben")      # innerhalb 10 mm: bleibt geprüft
+        self.assertTrue(z.objekte["H:2"].entfaellt)                            # fehlt einmal: noch sichtbar
+        self.assertEqual(z.wartet_auf(rolle="ARC"), [])                        # entfallene warten nicht
+        self.tga.schreibe("stand_eingereicht", None, {"stand": "S", "mitglieder": ["H:1"], "objekte": {}})
+        z = berechne(self.leser().alle(), p)
+        self.assertNotIn("H:2", z.objekte)                                     # fehlt erneut: weg
+        self.assertEqual(p.beteiligung({}), {"ARC": "pflicht"})
 
     def test_verlauf_ist_chronologisch(self):
         self.einreichen()

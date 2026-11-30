@@ -24,6 +24,35 @@ export const STANDARD_STATUS = [
   { id: "abgelehnt", name: "Abgelehnt", wirkung: BLOCKIERT, farbe: "#A32D2D" },
 ];
 
+export const TOLERANZ_MM = 10;
+const DREHUNG_COS = 0.99996;   // cos(0,5°)
+
+/** Wie geometrie.innerhalb_toleranz (Python): Lage und Maße je Richtung höchstens toleranzMm ab, gleiche Form, nicht gedreht. */
+export function innerhalbToleranz(alt, neu, toleranzMm) {
+  const ga = alt?.geometrie || {}, gn = neu?.geometrie || {};
+  if (!alt?.geometrie || !neu?.geometrie || (ga.form || "") !== (gn.form || "")) return false;
+  const t = Number(toleranzMm) + 1e-6;
+  for (const k of ["min", "max"]) {
+    if ((ga[k] || []).length !== 3 || (gn[k] || []).length !== 3) return false;
+    if (ga[k].some((a, i) => Math.abs(a - gn[k][i]) > t)) return false;
+  }
+  const ma = ga.masse || {}, mn = gn.masse || {};
+  const ka = Object.keys(ma).sort(), kn = Object.keys(mn).sort();
+  if (ka.join() !== kn.join() || ka.some((k) => Math.abs(ma[k] - mn[k]) > t)) return false;
+  const aa = alt?.ausrichtung?.achsen, an = neu?.ausrichtung?.achsen;
+  if (aa && an) {
+    for (let i = 0; i < Math.min(aa.length, an.length); i++) {
+      if (aa[i].reduce((s, p, j) => s + p * an[i][j], 0) < DREHUNG_COS) return false;
+    }
+  }
+  return true;
+}
+
+function mitToleranz(z, o, neu) {
+  if (o.daten === null || o.geometrieHash === neu.geometrie_hash) return neu;
+  return innerhalbToleranz(o.daten, neu, z.projekt.toleranzMm) ? { ...neu, geometrie_hash: o.geometrieHash } : neu;
+}
+
 // ------------------------------------------------------------------ Ereignisse
 
 export function ordnername(firma) {
@@ -59,8 +88,14 @@ export function sortiere(ereignisse) {
 
 export class Projekt {
   constructor(daten = {}) {
+    this._daten = { ...daten };
+    this.id = daten.id || "";
     this.name = daten.name || "";
+    this.angelegtVon = daten.angelegt_von || "";
     this.rollen = [...(daten.rollen || [])];
+    // Prüfpflicht je Rolle (gilt für alle Durchbrüche); ohne sie gelten die älteren Regeln
+    this.pflicht = Object.fromEntries(Object.entries(daten.pflicht || {}).filter(([, s]) => s in STUFE));
+    this.toleranzMm = daten.toleranz_mm != null ? Number(daten.toleranz_mm) : TOLERANZ_MM;
     this.standard = { ...(daten.standard || {}) };
     this.regeln = [...(daten.regeln || [])];
     this.viewer = { ...(daten.viewer || {}) };
@@ -88,6 +123,7 @@ export class Projekt {
   }
 
   beteiligung(objektdaten) {
+    if (Object.keys(this.pflicht).length) return { ...this.pflicht };
     const ergebnis = {};
     let normalePassend = false;
     for (const regel of this.regeln) {
@@ -165,6 +201,7 @@ export class ObjektZustand {
     this.runden = [];
     this.stand = null;
     this.einreichung = null;
+    this.entfaellt = false;
     this.letzteEinreichung = null;
     this.entscheidungen = {};
     this.verlauf = [];
@@ -231,6 +268,7 @@ export class Zustand {
     const ergebnis = [];
     for (const oid of [...this.objekte.keys()].sort()) {
       const o = this.objekte.get(oid);
+      if (o.entfaellt) continue;
       if (rolle !== null && this._wartetAufPruefer(o, rolle)) ergebnis.push(oid);
       else if (firma !== null && o.besitzer === firma && this._wartetAufErsteller(o)) ergebnis.push(oid);
     }
@@ -273,28 +311,37 @@ function standEingereicht(z, alle, e) {
       if (o.besitzer === null) { o.besitzer = firma; o.erstellerRolle = e.rolle; }
       if (o.besitzer !== firma) continue;
       const warAktiv = o.daten !== null && !o.geloescht;
-      if (warAktiv && o.geometrieHash === neu.geometrie_hash) {
+      const daten = warAktiv ? mitToleranz(z, o, neu) : neu;
+      if (warAktiv && o.geometrieHash === daten.geometrie_hash) {
         o.einreichung = "unveraendert";
       } else {
         o.einreichung = warAktiv ? "geaendert" : "neu";
         o.letzteEinreichung = sk;
         if (runde && !o.runden.includes(runde)) o.runden.push(runde);
         o.verlauf.push({ ...e, art: "eingereicht", objekt: oid,
-          daten: { objekt: neu, runde, stand: d.stand, einreichung: o.einreichung } });
+          daten: { objekt: daten, runde, stand: d.stand, einreichung: o.einreichung } });
       }
-      o.daten = { ...neu };
+      o.daten = { ...daten };
       o.geloescht = false;
     } else {
       if (!o || o.besitzer !== firma || o.daten === null || o.geloescht) continue;
       o.einreichung = "unveraendert";
     }
     o.stand = stand;
+    o.entfaellt = false;
     anzahl++;
   }
+  let entfallen = 0;
   for (const [oid, o] of alle) {
-    if (o.besitzer === firma && o.stand === stand && !o.geloescht && !mitglieder.has(oid)) o.geloescht = true;
+    if (o.besitzer === firma && o.stand === stand && !o.geloescht && !mitglieder.has(oid)) {
+      if (o.entfaellt) o.geloescht = true;
+      else { o.entfaellt = true; o.einreichung = "entfaellt"; entfallen++; }
+    }
   }
-  z.staende[`${firma}|${d.stand}`] = { firma, stand: d.stand, zeit: e.zeit, runde, anzahl };
+  z.staende[`${firma}|${d.stand}`] = { firma, stand: d.stand, zeit: e.zeit, runde, anzahl, entfallen };
+  if (runde && z.runden[runde]) {
+    Object.assign(z.runden[runde], { stand: d.stand, anzahl, entfallen, person: e.name, eingereicht: e.zeit });
+  }
 }
 
 export function berechne(ereignisse, projekt) {
@@ -352,7 +399,8 @@ export function berechne(ereignisse, projekt) {
       if (art === "geloescht") {
         o.geloescht = true;
       } else {
-        o.daten = { ...e.daten.objekt };
+        const neu = e.daten.objekt;
+        o.daten = { ...(o.daten !== null && !o.geloescht ? mitToleranz(z, o, neu) : neu) };
         if (art === "eingereicht") {
           o.geloescht = false;
           o.letzteEinreichung = schluessel(e);

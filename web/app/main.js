@@ -290,6 +290,87 @@ function modellDialog(datei) {
   };
 }
 
+// ---------------------------------------------------------------- Projekt-Einstellungen
+
+const STUFEN = [["pflicht", "Pflicht"], ["info", "Info"], ["", "nicht beteiligt"]];
+const WIRKUNG_NAMEN = [["offen", "offen (bleibt in Prüfung)"], ["blockiert", "blockiert (wie abgelehnt)"], ["freigabe", "Freigabe"]];
+
+/**
+ * Rollen und Prüfpflicht, eigene Status, Toleranz und Name – gespeichert in projekt.json.
+ * Ändern darf nur die Firma, die das Projekt angelegt hat (ältere Projekte ohne Eintrag: wer zuerst speichert).
+ */
+async function projektEinstellungen() {
+  const roh = await app.ablage.ladeProjekt();
+  const p = new Projekt(roh);
+  const darf = !p.angelegtVon || p.angelegtVon === app.absender.firma;
+  const pflicht = Object.keys(p.pflicht).length ? { ...p.pflicht }
+    : Object.fromEntries(p.rollen.map((r) => [r.id, p.beteiligung({})[r.id] || ""]));
+  let rollen = p.rollen.map((r) => ({ ...r, stufe: pflicht[r.id] || "" }));
+  let status = p.status.filter((s) => !["freigegeben", "abgelehnt"].includes(s.id)).map((s) => ({ ...s }));
+  const sperre = darf ? "" : "disabled";
+
+  const zeichnen = () => {
+    const d = dialog(`<h2>Projekt-Einstellungen</h2>
+      ${darf ? "" : `<p class="p-klein">Ändern kann nur ${esc(p.angelegtVon)} (hat das Projekt angelegt). Sie sehen die Einstellungen.</p>`}
+      <label>Projektname<input id="pe-name" value="${esc(p.name)}" ${sperre}></label>
+      <label>Toleranz für „unverändert“ (mm je Richtung und Maß)<input id="pe-tol" type="number" min="0" step="1" value="${p.toleranzMm}" ${sperre}></label>
+      <div class="p-abschnitt">Rollen und Prüfpflicht – gilt für alle Durchbrüche</div>
+      <div class="pe-tabelle">${rollen.map((r, i) => `
+        <input data-r-id="${i}" value="${esc(r.id)}" title="Kürzel" ${sperre}>
+        <input data-r-name="${i}" value="${esc(r.name)}" title="Name" ${sperre}>
+        <select data-r-stufe="${i}" ${sperre}>${STUFEN.map(([k, n]) => `<option value="${k}" ${r.stufe === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button data-r-weg="${i}" title="Rolle entfernen" ${sperre}>✕</button>`).join("")}</div>
+      ${darf ? `<button id="pe-rolle">+ Rolle</button>` : ""}
+      <div class="p-abschnitt">Weitere Status (neben Freigegeben und Abgelehnt)</div>
+      <div class="pe-tabelle pe-status">${status.map((s, i) => `
+        <input data-s-name="${i}" value="${esc(s.name)}" ${sperre}>
+        <select data-s-wirkung="${i}" ${sperre}>${WIRKUNG_NAMEN.map(([k, n]) => `<option value="${k}" ${s.wirkung === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button data-s-weg="${i}" title="Status entfernen" ${sperre}>✕</button>`).join("")}</div>
+      ${darf ? `<button id="pe-status">+ Status</button>` : ""}
+      <p id="pe-fehler" class="fehler"></p>
+      <div class="reihe" style="justify-content:flex-end; margin-top:12px">
+        <button id="pe-zu">${darf ? "Abbrechen" : "Schließen"}</button>
+        ${darf ? `<button id="pe-ok" class="haupt">Speichern</button>` : ""}</div>`);
+    const lesen = () => {
+      rollen = rollen.map((r, i) => ({ id: d.querySelector(`[data-r-id="${i}"]`).value.trim().toUpperCase(),
+        name: d.querySelector(`[data-r-name="${i}"]`).value.trim(), stufe: d.querySelector(`[data-r-stufe="${i}"]`).value }));
+      status = status.map((s, i) => ({ ...s, name: d.querySelector(`[data-s-name="${i}"]`).value.trim(),
+        wirkung: d.querySelector(`[data-s-wirkung="${i}"]`).value }));
+      p.name = d.querySelector("#pe-name").value.trim();
+      p.toleranzMm = Math.max(0, parseFloat(d.querySelector("#pe-tol").value) || 0);
+    };
+    d.querySelector("#pe-zu").onclick = schliesseDialog;
+    if (!darf) return;
+    d.querySelector("#pe-rolle").onclick = () => { lesen(); rollen.push({ id: "", name: "", stufe: "info" }); zeichnen(); };
+    d.querySelector("#pe-status").onclick = () => { lesen(); status.push({ id: "", name: "", wirkung: "offen", farbe: "#854F0B" }); zeichnen(); };
+    d.querySelectorAll("[data-r-weg]").forEach((b) => b.onclick = () => { lesen(); rollen.splice(+b.dataset.rWeg, 1); zeichnen(); });
+    d.querySelectorAll("[data-s-weg]").forEach((b) => b.onclick = () => { lesen(); status.splice(+b.dataset.sWeg, 1); zeichnen(); });
+    d.querySelector("#pe-ok").onclick = async () => {
+      lesen();
+      const fehler = (t) => { d.querySelector("#pe-fehler").textContent = t; };
+      if (!p.name) return fehler("Bitte einen Projektnamen angeben.");
+      if (rollen.some((r) => !r.id || !r.name)) return fehler("Jede Rolle braucht Kürzel und Name.");
+      if (new Set(rollen.map((r) => r.id)).size !== rollen.length) return fehler("Rollen-Kürzel doppelt.");
+      if (!rollen.some((r) => r.stufe === "pflicht")) return fehler("Mindestens eine Rolle muss Pflicht sein.");
+      if (status.some((s) => !s.name)) return fehler("Jeder Status braucht einen Namen.");
+      const neu = { ...roh, name: p.name, toleranz_mm: p.toleranzMm, angelegt_von: p.angelegtVon || app.absender.firma,
+        rollen: rollen.map(({ id, name }) => ({ id, name })),
+        pflicht: Object.fromEntries(rollen.filter((r) => r.stufe).map((r) => [r.id, r.stufe])),
+        status: status.map((s) => ({ ...s, id: s.id || s.name.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "_") })) };
+      try {
+        await app.ablage.zugang.ueberschreibe("projekt.json", JSON.stringify(neu, null, 2));
+        app.projekt = new Projekt(neu);
+        app.zustand = berechne(app.ablage.alle(), app.projekt);
+        schliesseDialog();
+        $("projektname").textContent = app.projekt.name;
+        allesZeichnen();
+        zeigeHinweis("Projekt-Einstellungen gespeichert – gelten für alle Beteiligten.");
+      } catch (e) { fehler("Speichern fehlgeschlagen: " + e.message); }
+    };
+  };
+  zeichnen();
+}
+
 // ---------------------------------------------------------------- Schnitte: benannt, Liste, umschalten
 
 /**
@@ -888,7 +969,8 @@ function allesZeichnen() {
   if (app.auswahl && !app.zustand.objekte.has(app.auswahl)) app.auswahl = null;
   if (app.auswahl) ids.add(app.auswahl);   // Auswahl bleibt sichtbar, auch wenn der Filter sie ausblendet
 
-  const zahl = (f) => alle.filter(f).length;
+  const zahl = (f) => alle.filter((e) => !e.o.entfaellt && f(e)).length;
+  const entfallen = alle.filter((e) => e.o.entfaellt).length;
   $("kennzahlen").innerHTML = [
     ["", "In Prüfung", zahl((e) => e.gs.wirkung === OFFEN), "Alle Durchbrüche in Prüfung"],
     ["#ich", "Für mich", zahl((e) => e.wartet), "Hier müssen Sie als Nächstes etwas tun"],
@@ -902,20 +984,22 @@ function allesZeichnen() {
     allesZeichnen();
   });
 
-  $("liste").innerHTML = sichtbar.length ? sichtbar.map((e) => `
-    <div class="eintrag ${e.id === app.auswahl ? "aktiv" : ""}" data-id="${esc(e.id)}">
+  $("liste").innerHTML = (entfallen ? `<div class="hinweis-zeile">${entfallen} Durchbr${entfallen === 1 ? "uch entfällt" : "üche entfallen"} in der letzten Runde – nur noch zur Info, beim nächsten Einreichen weg.</div>` : "") +
+    (sichtbar.length ? sichtbar.map((e) => `
+    <div class="eintrag ${e.id === app.auswahl ? "aktiv" : ""} ${e.o.entfaellt ? "entfaellt" : ""}" data-id="${esc(e.id)}">
       <span class="nr">${esc(e.o.daten.nummer)}</span>
-      <span class="pill ${e.gs.wirkung}">${esc(statusName(e.gs))}</span>
+      ${e.o.entfaellt ? `<span class="pill grau" title="Fehlt in der letzten Einreichung – nicht mehr prüfbar">entfällt</span>`
+        : `<span class="pill ${e.gs.wirkung}">${esc(statusName(e.gs))}</span>`}
       ${EINREICHUNG[e.o.einreichung] ? `<span class="marke" title="Bei der letzten Einreichung des Stands">${EINREICHUNG[e.o.einreichung]}</span>` : ""}
       <span class="info">${esc([e.o.daten.ebene, wirtText(e.o.daten), e.o.daten.groesse].filter(Boolean).join(" · "))}
         · ${e.gs.pflicht_erfuellt}/${e.gs.pflicht_gesamt}</span>
     </div>`).join("")
     : `<div class="leer">${!app.zustand.objekte.size
       ? "Noch keine Durchbrüche eingereicht. In Revit: DBK → Prüfset, dann Einreichen."
-      : $("filter-ich").checked ? "Nichts zu tun – alles erledigt." : "Keine Durchbrüche für diesen Filter."}</div>`;
+      : $("filter-ich").checked ? "Nichts zu tun – alles erledigt." : "Keine Durchbrüche für diesen Filter."}</div>`);
   $("liste").querySelectorAll(".eintrag").forEach((el) => el.onclick = () => waehle(el.dataset.id, true));
 
-  app.viewer.setzeObjekte(alle.map((e) => ({ id: e.id, daten: e.o.daten, wirkung: e.gs.wirkung, sichtbar: ids.has(e.id) })));
+  app.viewer.setzeObjekte(alle.map((e) => ({ id: e.id, daten: e.o.daten, wirkung: e.o.entfaellt ? "entfaellt" : e.gs.wirkung, sichtbar: ids.has(e.id) })));
   app.viewer.waehle(app.auswahl);
   detailZeichnen();
 }
@@ -1026,7 +1110,8 @@ function detailZeichnen() {
     <div class="eingabe">
       <textarea id="k-text" placeholder="${meineStufe ? "Kommentar (optional bei Freigabe)" : "Nachricht schreiben"}"></textarea>
       <div class="reihe">
-        ${meineStufe ? `<button id="k-frei" class="ja" title="Für Ihre Rolle freigeben">Freigeben</button>
+        ${o.entfaellt ? `<span class="p-klein">Entfällt – fehlt in der letzten Einreichung, nicht mehr prüfbar.</span>` : ""}
+        ${meineStufe && !o.entfaellt ? `<button id="k-frei" class="ja" title="Für Ihre Rolle freigeben">Freigeben</button>
         <button id="k-ab" class="nein" title="Ablehnen – bitte Grund angeben">Ablehnen</button>
         ${weitere.length ? `<select id="k-weitere" title="Weiterer Status"><option value="">Weitere …</option>${weitere.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>` : ""}` : ""}
         <button id="k-senden" title="Nur Nachricht senden">Senden</button>
@@ -1210,6 +1295,7 @@ function bedienelemente() {
   $("benutzer").onclick = async () => { app.absender = await startDialog(); zeigeBenutzer(); allesZeichnen(); };
   ladenFeld();
   $("einstellungen").onclick = panelUmschalten;
+  $("projekt-einstellungen").onclick = projektEinstellungen;
   $("alles").onclick = () => app.viewer.allesZeigen();
   hinweisModus();
 }
