@@ -21,7 +21,7 @@ bewusst nicht. Ergebnis der Abstimmung vom 30.11.2026 (Fragen Q1–Q40). Grundla
 | Anfordernde Gewerke (TGA, Elektro, Labor …) | legen Durchbrüche in **Revit** mit eigenen Familien an und reichen sie ein (Q2) |
 | Architektur, Bauherr u. a. mit eigenen Durchbrüchen | entweder über Revit oder als **Durchbruchs-IFC** im Viewer hochladen (Q2) |
 | Beteiligte ohne Revit | arbeiten im **Viewer**: prüfen, freigeben, kommentieren, Modelle als IFC hochladen. Verschieben von Durchbrüchen ist im Viewer **nicht** möglich (Q3) |
-| Beteiligte mit Revit | prüfen wahlweise im Viewer oder in der Revit-Leiste „Durchbruchsprüfung“ – gleiche Daten |
+| Beteiligte mit Revit | prüfen wahlweise im Viewer oder im Revit-Fenster „Durchbruchsprüfung“ – gleiche Daten |
 
 **Andere CAD-Programme** (Q3, Q20):
 - Phase 1 (jetzt): Durchbrüche aus Revit, alles andere über IFC und Viewer.
@@ -157,4 +157,4 @@ bewusst nicht. Ergebnis der Abstimmung vom 30.11.2026 (Fragen Q1–Q40). Grundla
 | PDF-Bericht, BCF Export/Import, Excel, Durchbruchs-IFC-Export | **fehlt** |
 | IFC als Standard-Export aus Revit | umstellen (heute FBX Standard) |
 | Terminplan | **fehlt** |
-| Revit-Prüfleiste | vorhanden (Test nach Revit-Neustart offen) |
+| Revit-Prüffenster | eigenes Fenster, mit Revit-Auswahl verbunden (auch Verknüpfungen), Lage-Abgleich |

@@ -29,6 +29,47 @@ def vorlagen(doc, plan=True):
     return sorted(v.Name for v in DB.FilteredElementCollector(doc).OfClass(DB.View) if v.IsTemplate and v.ViewType == typ)
 
 
+def finde(doc, objekt):
+    """(Element, Verknüpfung oder None) – über die UniqueId, die weltweit eindeutig ist.
+
+    Erst im aktiven Modell, dann in der Verknüpfung mit dem Namen des Ursprungsmodells, dann in allen
+    geladenen Verknüpfungen (über ACC/Collaboration geteilte Pakete heißen oft anders)."""
+    uid = objekt.get("revit_unique_id")
+    if not uid:
+        return None, None
+    e = doc.GetElement(uid)
+    if e is not None:
+        return e, None
+    quelle = objekt.get("revit_modell")
+    links = [li for li in DB.FilteredElementCollector(doc).OfClass(DB.RevitLinkInstance) if li.GetLinkDocument() is not None]
+    links.sort(key=lambda li: 0 if li.GetLinkDocument().Title == quelle else 1)
+    for li in links:
+        le = li.GetLinkDocument().GetElement(uid)
+        if le is not None:
+            return le, li
+    return None, None
+
+
+def lage_pruefen(doc, objekt, toleranz_mm=10):
+    """Ist das Element im aktiven Modell bzw. in der Verknüpfung noch so, wie es eingereicht wurde?
+
+    Vergleicht die Box der Volumenkörper (im Ursprungsmodell, also ohne Verknüpfungs-Versatz) mit
+    min/max der Einreichung. Ergebnis: {"gefunden", "wo", "abweichung_mm", "gleich"}."""
+    from .sammeln import koerper_boxen
+    e, li = finde(doc, objekt)
+    if e is None:
+        return {"gefunden": False, "wo": None, "abweichung_mm": None, "gleich": False}
+    wo = li.GetLinkDocument().Title if li is not None else "eigenes Modell"
+    g = objekt.get("geometrie") or {}
+    lo, hi, _ = koerper_boxen(e)
+    if lo is None or not g.get("min"):
+        return {"gefunden": True, "wo": wo, "abweichung_mm": None, "gleich": False}
+    jetzt = [v * FUSS_MM for v in lo] + [v * FUSS_MM for v in hi]
+    damals = list(g["min"]) + list(g["max"])
+    ab = max(abs(a - b) for a, b in zip(jetzt, damals))
+    return {"gefunden": True, "wo": wo, "abweichung_mm": int(round(ab)), "gleich": ab <= toleranz_mm + 0.5}
+
+
 def transform_fuer(doc, objekt):
     """Objekt-Koordinaten (Modell des Erstellers) -> Koordinaten des aktiven Modells."""
     quelle = objekt.get("revit_modell")
@@ -38,6 +79,9 @@ def transform_fuer(doc, objekt):
         ld = li.GetLinkDocument()
         if ld is not None and ld.Title == quelle:
             return li.GetTotalTransform(), True
+    e, li = finde(doc, objekt)      # Verknüpfung heißt anders (z. B. ACC-Paket): über die UniqueId suchen
+    if e is not None:
+        return (li.GetTotalTransform() if li is not None else DB.Transform.Identity), True
     return DB.Transform.Identity, False
 
 
@@ -70,31 +114,31 @@ def _element(doc, objekt):
 
 
 def _auswaehlen(uidoc, objekt):
-    """Durchbruch markieren – im eigenen Modell oder in der Verknüpfung, aus der er stammt."""
+    """Durchbruch markieren – im eigenen Modell oder in einer Verknüpfung (auch über ACC geteilt)."""
+    return mehrere_auswaehlen(uidoc, [objekt])[0] if objekt else None
+
+
+def mehrere_auswaehlen(uidoc, objekte):
+    """Mehrere Durchbrüche in Revit markieren. Gibt je Objekt das gefundene Element (oder None) zurück."""
+    from System.Collections.Generic import List
     doc = uidoc.Document
-    e = _element(doc, objekt)
-    if e is not None:
-        uidoc.Selection.SetElementIds(_liste([e.Id]))
-        return e
-    uid, quelle = objekt.get("revit_unique_id"), objekt.get("revit_modell")
-    if not uid or not quelle:
-        return None
-    for li in DB.FilteredElementCollector(doc).OfClass(DB.RevitLinkInstance):
-        ld = li.GetLinkDocument()
-        if ld is None or ld.Title != quelle:
-            continue
-        le = ld.GetElement(uid)
-        if le is None:
+    refs = List[DB.Reference]()
+    gefunden = []
+    for o in objekte:
+        e, li = finde(doc, o)
+        gefunden.append(e)
+        if e is None:
             continue
         try:
-            from System.Collections.Generic import List
-            refs = List[DB.Reference]()
-            refs.Add(DB.Reference(le).CreateLinkReference(li))
-            uidoc.Selection.SetReferences(refs)
+            refs.Add(DB.Reference(e).CreateLinkReference(li) if li is not None else DB.Reference(e))
         except Exception:
             pass
-        return le
-    return None
+    try:
+        uidoc.Selection.SetReferences(refs)
+    except Exception:
+        eigene = [e.Id for e in gefunden if e is not None and e.Document.Equals(doc)]
+        uidoc.Selection.SetElementIds(_liste(eigene))
+    return gefunden
 
 
 def zeige_3d(uiapp, objekt, einst):
@@ -242,9 +286,14 @@ def sammeln_eid(element_id):
     return eid(element_id)
 
 
-def auswaehlen(uiapp, objekt):
+def auswaehlen(uiapp, objekt, zoomen=True):
+    """Markieren und (optional) in der aktiven Ansicht heranzoomen – auch für Elemente in Verknüpfungen."""
     uidoc = uiapp.ActiveUIDocument
     e = _auswaehlen(uidoc, objekt)
-    if e is not None:
-        uidoc.ShowElements(e.Id)
+    if e is not None and zoomen:
+        bb, _ = box(uidoc.Document, objekt, 1.5)
+        for v in uidoc.GetOpenUIViews():
+            if v.ViewId == uidoc.ActiveView.Id:
+                v.ZoomAndCenterRectangle(bb.Min, bb.Max)
+                break
     return e is not None

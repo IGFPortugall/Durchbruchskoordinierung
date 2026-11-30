@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Durchbruchsprüfung: andockbare Leiste ein-/ausblenden (Prüfen, Freigeben, Chat – wie im Viewer)."""
+"""Durchbruchsprüfung: eigenes Fenster neben Revit (Prüfen, Freigeben, Chat – wie im Viewer, mit Revit-Auswahl verbunden)."""
 from pyrevit import revit
 import dbk_revit
 from dbk_revit import pruefleiste
 
-pruefleiste.umschalten(revit.doc)
+pruefleiste.oeffnen(revit.doc)

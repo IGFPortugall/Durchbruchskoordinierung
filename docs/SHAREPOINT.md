@@ -56,7 +56,7 @@ Der Viewer ist eine Web-Seite ohne Server-Logik (Ordner `web/`). Er öffnet den 
 
 ## 5. Ist alles angekommen? – Anzeige „abgeglichen“
 
-Oben rechts im Viewer (und oben in der Revit-Leiste **Durchbruchsprüfung**):
+Oben rechts im Viewer (und oben im Revit-Fenster **Durchbruchsprüfung**):
 
 | Anzeige | Bedeutung |
 |---|---|
@@ -89,7 +89,8 @@ ob OneDrive sie schon hochgeladen hat, zeigt das OneDrive-Symbol am Ordner.
 - [ ] TGA/ELT/Labor (Revit): Modelle über **Ansichten** veröffentlicht, Durchbruch-Stand eingereicht
 - [ ] Architektur/Tragwerk: eigene Modelle als IFC hochgeladen (Viewer **+ Modell laden**) bzw. aus Revit veröffentlicht, Lage geprüft (⌖ Ausrichten)
 - [ ] Firmen ohne Revit-Werkzeug: Durchbrüche als IFC über **Prüflauf › + Prüflauf** eingereicht
-- [ ] Prüfung im Viewer bzw. in der Revit-Leiste, Sammelprüfung, Kommentare
+- [ ] Prüfung im Viewer bzw. im Revit-Fenster, Sammelprüfung, Kommentare
+- [ ] Architektur prüft in Revit: TGA-Modell (über ACC geteilt) verknüpft, Durchbruch mit Tab wählen → erscheint im Fenster, „✓ wie eingereicht“
 - [ ] Anzeige „abgeglichen“ bei allen grün; ein Eintrag einer Firma erscheint bei den anderen innerhalb weniger Minuten
 - [ ] Termine: Fristen je Rolle und Meilensteine gesetzt
 - [ ] Ausgaben getestet: Excel, PDF-Prüfbericht, BCF, Durchbrüche als IFC

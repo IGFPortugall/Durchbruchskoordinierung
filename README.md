@@ -107,12 +107,17 @@ Die Erweiterung liegt in `pyrevit/DBK.extension`; der Ordner `pyrevit` ist in py
 
 Zwei Knöpfe:
 
-- **Durchbruchsprüfung** – andockbare Leiste wie Eigenschaften/Projektbrowser: Suche, Filter („Für mich“,
-  Status, Stand), Liste, Detail mit Maßen und Freigaben, **Freigeben/Ablehnen/weitere Status**, Verlauf und
-  Nachrichten. „In 3D zeigen“, „Im Grundriss“, „Nur markieren“ finden den Durchbruch im eigenen Modell oder in
-  der Verknüpfung (z. B. TGA-Modell im Architekturmodell). Schreibt dieselben Ereignisse wie der Viewer.
-  Mehrere Durchbrüche mit Strg/Umschalt wählen und gemeinsam entscheiden; „überfällig“ rot.
-  Die Leiste wird beim Start von Revit angemeldet – nach Installation/Update Revit einmal neu starten.
+- **Durchbruchsprüfung** – eigenes Fenster neben Revit (auch auf dem zweiten Bildschirm): links Suche, Filter
+  („Wartet auf mich“, Status, Stand) und Liste, rechts Detail mit Maßen, Freigaben je Rolle, **Freigeben/Ablehnen/
+  weitere Status** und der Verlauf als **Chat wie im Viewer** (eigene Nachrichten rechts, Strg+Enter sendet).
+  Neue Einträge der anderen erscheinen alle 5 Sekunden. Schreibt dieselben Ereignisse wie der Viewer.
+  - **Mit Revit verbunden**: Einen Durchbruch in Revit wählen – im eigenen Modell oder in einer Verknüpfung
+    (mit Tab, z. B. das über ACC/Collaboration geteilte TGA-Modell im Architekturmodell) – zeigt ihn im Fenster;
+    mehrere gewählte Durchbrüche = Sammelprüfung. Umgekehrt markiert ein Klick in der Liste ihn in Revit.
+  - **Gleicher Stand?** Gefunden wird über die Revit-UniqueId. Das Fenster vergleicht die Lage im Modell mit der
+    Einreichung: ✓ wie eingereicht (innerhalb der Projekt-Toleranz) · ⚠ weicht ab (das Modell bzw. die Verknüpfung
+    ist ein anderer Stand – geprüft wird immer die Einreichung) · ✗ nicht gefunden.
+  - „In Revit markieren“ (zoomt hin), „3D-Ausschnitt“, „Grundriss-Ausschnitt“; „überfällig“ je Rolle rot.
 - **Durchbruchskoordination** – das Fenster bleibt neben Revit offen. Reiter in der Reihenfolge des Ablaufs:
 
 | Reiter | Was passiert |
@@ -122,7 +127,7 @@ Zwei Knöpfe:
 | **Durchbrüche** (TGA, ELT, Labor) | Links: welche Familien/Typen Durchbrüche sind. Rechts: ein **Stand** = Name + **3D-Ansicht** (z. B. „EG Rohbau“). Was von diesen Familien in der Ansicht sichtbar ist, gehört dazu – je Durchbruch markiert als neu, geändert, unverändert, entfällt. „Ansicht anlegen“ erzeugt „DBK Stand – Name“ |
 | **Einreichen** | Den ganzen Stand als Momentaufnahme einreichen: Neues und Geändertes geht in die Prüfung, Unverändertes bleibt mit seinen Entscheidungen, was fehlt, fällt heraus. „Stand zurückziehen“ entfernt ihn für alle. Im Viewer lässt sich jeder Stand einzeln ein-/ausblenden und (von der eigenen Firma) zurückziehen |
 
-Oben: **Nächster Hinweis**, **In Revit zeigen**, **Viewer öffnen**. Prüfen, Kommentieren und Freigeben passieren im Viewer oder in der Leiste **Durchbruchsprüfung**.
+Oben: **Nächster Hinweis**, **In Revit zeigen**, **Viewer öffnen**. Prüfen, Kommentieren und Freigeben passieren im Viewer oder im Fenster **Durchbruchsprüfung**.
 
 **Prüfstatus in Revit**: Beim Einlesen schreibt das Werkzeug an die eigenen Durchbrüche die Shared-Parameter
 `DBK_Status`, `DBK_Kommentar`, `DBK_Datum`, `DBK_Entschieden_Rolle` und `DBK_Entschieden_Person`

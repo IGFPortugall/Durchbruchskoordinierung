@@ -18,7 +18,8 @@ Durchbrüche aus Revit, alle anderen über IFC und Viewer, Ablage im SharePoint/
 - **Viewer**: Seitenleiste, Plan-Ebene, benannte Schnitte, Messen, Röntgen, automatische
   Beschriftung, Box 2 m um die Auswahl, Ausrichten mit Punktpaaren, FBX zusammengelegt und
   kompakt abgelegt (`.dbkg`).
-- **Revit-Leiste „Durchbruchsprüfung“** (Test nach Revit-Neustart offen).
+- **Revit-Fenster „Durchbruchsprüfung“**: eigenes Fenster, Chat wie im Viewer, mit der Revit-Auswahl verbunden
+  (auch in Verknüpfungen/ACC), Lage-Abgleich „gleicher Stand?“.
 
 ---
 
