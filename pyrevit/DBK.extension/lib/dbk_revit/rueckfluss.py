@@ -10,6 +10,7 @@ from __future__ import unicode_literals
 
 import io
 import os
+import time
 
 from System import DateTime, Guid
 from Autodesk.Revit import DB
@@ -17,14 +18,37 @@ from Autodesk.Revit import DB
 from .sammeln import eid
 
 GRUPPE = "DBK"
+# (Name, GUID, Beschreibung, von Hand änderbar, Datentyp) – Werte aus dem Viewer/Projektordner
 PARAMETER = [
-    ("DBK_Status", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c301", "Status der Durchbruchsprüfung"),
-    ("DBK_Kommentar", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c302", "Letzter Kommentar"),
-    ("DBK_Datum", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c303", "Datum und Uhrzeit der letzten Entscheidung"),
-    ("DBK_Entschieden_Rolle", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c304", "Rolle der maßgeblichen Entscheidung"),
-    ("DBK_Entschieden_Person", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c305", "Person (Firma) der maßgeblichen Entscheidung"),
+    ("DBK_Status", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c301", "Status der Durchbruchsprüfung", False, "TEXT"),
+    ("DBK_Kommentar", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c302", "Letzter Kommentar", False, "TEXT"),
+    ("DBK_Datum", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c303", "Datum und Uhrzeit der letzten Entscheidung", False, "TEXT"),
+    ("DBK_Entschieden_Rolle", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c304", "Rolle der maßgeblichen Entscheidung", False, "TEXT"),
+    ("DBK_Entschieden_Person", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c305", "Person (Firma) der maßgeblichen Entscheidung", False, "TEXT"),
+]
+# Closed BIM (S&D-Modell für die Architektur, in Revit geprüft): Kennung, Prüfwerte der Architektur, unsere Änderung
+PARAMETER_ID = ("DBK_ID", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c306", "Kennung des Durchbruchs im Ursprungsmodell – nicht ändern", False, "TEXT")
+PARAMETER_SD = [
+    ("DBK_ARC_Freigabe", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c307", "Architektur: Durchbruch freigegeben (leer = noch nicht geprüft)", True, "YESNO"),
+    ("DBK_ARC_Kommentar", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c308", "Architektur: Kommentar, Rückfrage oder Grund der Ablehnung", True, "TEXT"),
+    ("DBK_Aenderung", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c309", "Seit der letzten Version: Neu / Geändert (Lage, Größe, Typ) / unverändert", False, "TEXT"),
 ]
 DATEI = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "DBK", "dbk_parameter.txt")
+
+
+def _datei_schreiben(pfad=DATEI):
+    """Shared-Parameter-Datei mit festen GUIDs neu schreiben (auch „von Hand änderbar“ steht fest darin).
+    Format wie von Revit selbst geschrieben: UTF-16 mit BOM, CRLF, Tabulatoren."""
+    if not os.path.isdir(os.path.dirname(pfad)):
+        os.makedirs(os.path.dirname(pfad))
+    zeilen = ["# This is a Revit shared parameter file.", "# Do not edit manually.",
+              "*META\tVERSION\tMINVERSION", "META\t2\t1", "*GROUP\tID\tNAME", "GROUP\t1\t%s" % GRUPPE,
+              "*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE\tHIDEWHENNOVALUE"]
+    for name, guid, beschreibung, aenderbar, typ in PARAMETER + [PARAMETER_ID] + PARAMETER_SD:
+        zeilen.append("PARAM\t%s\t%s\t%s\t\t1\t1\t%s\t%d\t0" % (guid, name, typ, beschreibung, 1 if aenderbar else 0))
+    with io.open(pfad, "w", encoding="utf-16", newline="") as f:     # newline="": Zeilenenden nicht verdoppeln
+        f.write("\r\n".join(zeilen) + "\r\n")
+    return pfad
 
 
 def _gebunden(doc):
@@ -35,41 +59,39 @@ def _gebunden(doc):
     return namen
 
 
-def parameter_sicherstellen(doc, kategorien):
-    """Legt die DBK-Parameter an und bindet sie an die Kategorien der Durchbruchsfamilien.
-    Muss in einer Transaktion laufen. Gibt die Anzahl neu gebundener Parameter zurück."""
+def parameter_sicherstellen(doc, kategorien, liste=None):
+    """Legt DBK-Parameter an und bindet sie an die Kategorien der Durchbruchsfamilien.
+    liste: welche (Standard: die des Viewers, PARAMETER). Muss in einer Transaktion laufen.
+    Gibt die Anzahl neu gebundener Parameter zurück."""
     app = doc.Application
     vorhanden = _gebunden(doc)
-    if all(n in vorhanden for n, _, _ in PARAMETER):
+    liste = PARAMETER if liste is None else liste
+    if all(p[0] in vorhanden for p in liste):
         return 0
-    if not os.path.isdir(os.path.dirname(DATEI)):
-        os.makedirs(os.path.dirname(DATEI))
-    if not os.path.isfile(DATEI):
-        io.open(DATEI, "w", encoding="utf-8").close()
+    # Jedes Mal ein neuer Dateiname: Revit merkt sich sonst eine einmal fehlerhaft gelesene Datei
+    pfad = _datei_schreiben(os.path.join(os.path.dirname(DATEI), "dbk_parameter_%d.txt" % int(time.time() * 1000)))
     alt = app.SharedParametersFilename
-    app.SharedParametersFilename = DATEI
+    app.SharedParametersFilename = pfad
     neu = 0
     try:
         defs = app.OpenSharedParameterFile()
-        grp = defs.Groups.get_Item(GRUPPE) or defs.Groups.Create(GRUPPE)
+        grp = defs.Groups.get_Item(GRUPPE)
         cats = app.Create.NewCategorySet()
         for k in kategorien:
             if k.AllowsBoundParameters:
                 cats.Insert(k)
-        for name, guid, beschreibung in PARAMETER:
+        for name, guid, beschreibung, aenderbar, typ in liste:
             if name in vorhanden:
                 continue
             d = grp.Definitions.get_Item(name)
-            if d is None:
-                opt = DB.ExternalDefinitionCreationOptions(name, DB.SpecTypeId.String.Text)
-                opt.GUID = Guid(guid)
-                opt.Description = beschreibung
-                opt.UserModifiable = False      # wird vom Werkzeug gesetzt, nicht von Hand
-                d = grp.Definitions.Create(opt)
             if doc.ParameterBindings.Insert(d, app.Create.NewInstanceBinding(cats), DB.GroupTypeId.Data):
                 neu += 1
     finally:
-        app.SharedParametersFilename = alt
+        app.SharedParametersFilename = alt or ""
+        try:
+            os.remove(pfad)
+        except Exception:
+            pass
     return neu
 
 
