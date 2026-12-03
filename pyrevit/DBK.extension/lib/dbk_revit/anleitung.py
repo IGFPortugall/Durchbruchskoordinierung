@@ -14,8 +14,7 @@ import clr
 clr.AddReference("PresentationFramework")
 clr.AddReference("PresentationCore")
 clr.AddReference("WindowsBase")
-from System import Uri
-from System.IO import File, FileMode, FileStream
+from System.IO import File, FileMode, FileStream, MemoryStream
 from System.Windows import Rect
 from System.Windows.Media import DrawingVisual, PixelFormats, VisualBrush
 from System.Windows.Media.Imaging import (BitmapCacheOption, BitmapCreateOptions, BitmapFrame, JpegBitmapDecoder,
@@ -70,7 +69,7 @@ def _bild_laden(name):
     if not os.path.isfile(pfad):
         return None
     daten = File.ReadAllBytes(pfad)
-    dec = JpegBitmapDecoder(Uri(pfad), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad)
+    dec = JpegBitmapDecoder(MemoryStream(daten), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad)
     f = dec.Frames[0]
     return daten, f.PixelWidth, f.PixelHeight, time.strftime("%d.%m.%Y", time.localtime(os.path.getmtime(pfad)))
 

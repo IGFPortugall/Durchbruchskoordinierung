@@ -68,6 +68,10 @@ def besitzer(uiapp):
 
 def datei_oeffnen(pfad):
     """Datei mit dem Standardprogramm öffnen (PDF-Betrachter …)."""
+    try:
+        clr.AddReference("System.Diagnostics.Process")      # .NET 8: eigene Assembly, im frischen Lauf nicht geladen
+    except Exception:
+        pass
     from System.Diagnostics import Process, ProcessStartInfo
     p = ProcessStartInfo(pfad)
     p.UseShellExecute = True
