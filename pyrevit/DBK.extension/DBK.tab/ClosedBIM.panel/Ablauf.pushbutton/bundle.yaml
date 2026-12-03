@@ -1,0 +1,6 @@
+title: Ablauf
+tooltip: Closed BIM mit der Architektur – der Ablauf in vier Schritten mit dem aktuellen Stand (3D-Ansicht, S&D-Modelle, Sicherungen). Jeder Schritt lässt sich von hier starten.
+author: DBK
+context: doc-project
+engine:
+  persistent: true

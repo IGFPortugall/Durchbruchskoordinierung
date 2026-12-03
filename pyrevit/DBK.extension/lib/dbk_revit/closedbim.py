@@ -18,6 +18,7 @@ from __future__ import unicode_literals
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -179,32 +180,6 @@ def sd_quellen(doc, unsere=None, nur_geoeffnet=False):
                 ergebnis.append(("%s  (Verknüpfung)" % ld.Title, ld, False, len(ids), sum(1 for i in ids if i in uids)))
     ergebnis.sort(key=lambda x: (-x[4], not x[2]))
     return ergebnis
-
-
-def auswahl(doc, titel, nur_geoeffnet=False):
-    """Dialoge: unsere 3D-Ansicht und das passende S&D-Modell wählen. Gibt (S&D-Dokument, Ansicht) oder None."""
-    from pyrevit import forms
-    ansichten = ansichten_3d(doc)
-    zuletzt = _merker(doc).get("ansicht")
-    namen = sorted([v.Name for v in ansichten], key=lambda n: (n != zuletzt, n))
-    wahl = forms.SelectFromList.show(namen, title="%s – welche 3D-Ansicht zeigt unsere Durchbrüche?" % titel,
-                                     button_name="Weiter", multiselect=False, width=560)
-    ansicht = next((v for v in ansichten if v.Name == wahl), None)
-    if ansicht is None:
-        return None
-    quellen = sd_quellen(doc, sd_in_ansicht(doc, ansicht), nur_geoeffnet)
-    if not quellen:
-        forms.alert(("Kein geöffnetes S&D-Modell gefunden.\n\nDas S&D-Modell (aus ACC) zusätzlich in Revit öffnen, "
-                     "dann zurück in unser Modell wechseln und erneut starten.") if nur_geoeffnet else
-                    ("Kein S&D-Modell gefunden.\n\nDas S&D-Modell verknüpfen (z. B. über Collaboration) "
-                     "oder in Revit öffnen und erneut starten."), title=titel)
-        return None
-    namen = ["%s  –  %d Durchbrüche, %d davon aus diesem Modell" % (b, n, t) for b, _, _, n, t in quellen]
-    wahl = forms.SelectFromList.show(namen, title="%s – welches S&D-Modell?" % titel, button_name="Weiter",
-                                     multiselect=False, width=700)
-    if not wahl:
-        return None
-    return quellen[namen.index(wahl)][1], ansicht
 
 
 # ------------------------------------------------------------------ 1. Export
@@ -398,6 +373,11 @@ class Zeile(object):
         return self
 
 
+def _natuerlich(text):
+    """Sortierschlüssel: „9“ vor „10“, „A2“ vor „A10“."""
+    return [(0, int(s), "") if s.isdigit() else (1, 0, s.lower()) for s in re.split(r"(\d+)", text or "") if s]
+
+
 def abgleichen(doc, ld, unsere, toleranz_mm=10, fang_mm=50):
     """Zeilen für alle unsere S&D (``unsere``) und alle Durchbrüche des S&D-Modells ``ld`` (geöffnet oder verknüpft).
 
@@ -428,38 +408,49 @@ def abgleichen(doc, ld, unsere, toleranz_mm=10, fang_mm=50):
     for a in arc:
         if eid(a.Id) not in benutzt:
             zeilen.append(Zeile(None, a, toleranz_mm))
-    zeilen.sort(key=lambda z: (z.synchron, z.nummer))
+    zeilen.sort(key=lambda z: (z.synchron, _natuerlich(z.nummer)))
     return zeilen
 
 
+def _zu_uebernehmen(z, mit_freigabe=True, mit_kommentar=True, nur_geometrie_ok=False):
+    """Was müsste an unserem Durchbruch geändert werden? {GUID: Wert} – leer = nichts."""
+    if z.unser is None or z.arc is None or (nur_geometrie_ok and not z.geometrie_ok):
+        return {}
+    werte = {}
+    if mit_freigabe and z.freigabe_arc is not None and z.freigabe_arc != z.freigabe_uns:
+        werte[FREIGABE_GUID] = bool(z.freigabe_arc)
+    if mit_kommentar and z.kommentar_arc and z.kommentar_arc != z.kommentar_uns:
+        werte[KOMMENTAR_GUID] = z.kommentar_arc
+    return werte
+
+
 def uebernehmen(doc, zeilen, mit_freigabe=True, mit_kommentar=True, nur_geometrie_ok=False):
-    """Freigabe/Kommentar der Architektur an unsere Durchbrüche schreiben. Gibt (geändert, unverändert, gesperrt)."""
-    kandidaten = [z for z in zeilen if z.unser is not None and z.arc is not None and (z.geometrie_ok or not nur_geometrie_ok)]
-    geaendert = unveraendert = gesperrt = 0
-    frei = set()
-    if doc.IsWorkshared and kandidaten:         # auschecken ohne offene Transaktion
-        ids = List[DB.ElementId]([z.unser.Id for z in kandidaten])
-        frei = set(eid(i) for i in DB.WorksharingUtils.CheckoutElements(doc, ids))
+    """Freigabe/Kommentar der Architektur an unsere Durchbrüche schreiben – nur wo sich etwas ändert; nur diese
+    werden ausgecheckt (Kollegen bleiben ungestört). Gibt (geändert, ohne Änderung, gesperrt)."""
+    plan = [(z, _zu_uebernehmen(z, mit_freigabe, mit_kommentar, nur_geometrie_ok)) for z in zeilen]
+    aendern = [(z, w) for z, w in plan if w]
+    ohne = sum(1 for z, w in plan if not w and z.unser is not None and z.arc is not None)
+    if not aendern:
+        return 0, ohne, 0
+    frei = set(eid(z.unser.Id) for z, _ in aendern)
+    if doc.IsWorkshared:                        # auschecken ohne offene Transaktion
+        frei = set(eid(i) for i in DB.WorksharingUtils.CheckoutElements(
+            doc, List[DB.ElementId]([z.unser.Id for z, _ in aendern])))
+    geaendert = gesperrt = 0
     with _transaktion(doc, "DBK: Prüfung der Architektur übernehmen") as t:
         t.Start()
         rueckfluss.parameter_sicherstellen(doc, [doc.Settings.Categories.get_Item(GM)], PARAM_UNS)
-        for z in kandidaten:
-            if doc.IsWorkshared and eid(z.unser.Id) not in frei:
+        for z, werte in aendern:
+            if eid(z.unser.Id) not in frei:
                 gesperrt += 1
                 continue
-            neu = False
-            if mit_freigabe and z.freigabe_arc is not None and z.freigabe_arc != freigabe(z.unser):
-                z.unser.get_Parameter(FREIGABE_GUID).Set(1 if z.freigabe_arc else 0)
-                neu = True
-            if mit_kommentar and z.kommentar_arc and z.kommentar_arc != kommentar(z.unser):
-                z.unser.get_Parameter(KOMMENTAR_GUID).Set(z.kommentar_arc)
-                neu = True
-            geaendert += 1 if neu else 0
-            unveraendert += 0 if neu else 1
+            for g, w in werte.items():
+                _setzen(z.unser, g, w)
+            geaendert += 1
         t.Commit()
     for z in zeilen:
         z.aktualisieren()
-    return geaendert, unveraendert, gesperrt
+    return geaendert, ohne, gesperrt
 
 
 FILTER = [
@@ -472,72 +463,6 @@ FILTER = [
     ("Synchron", lambda z: z.synchron),
     ("Alle", lambda z: True),
 ]
-
-
-def abgleich_fenster(uidoc, ld, unsere):
-    """Fenster mit der Abgleich-Liste (modal – Revit-API direkt nutzbar)."""
-    from pyrevit import forms
-    doc = uidoc.Document
-
-    class Fenster(forms.WPFWindow):
-        def __init__(self):
-            forms.WPFWindow.__init__(self, os.path.join(os.path.dirname(__file__), "ui", "sd_abgleich.xaml"))
-            self.zeilen = []
-            self.c_filter.ItemsSource = [n for n, _ in FILTER]
-            self.c_filter.SelectedIndex = 0
-            self.c_toleranz.Text = "10"
-            self.c_filter.SelectionChanged += lambda s, a: self.zeigen()
-            self.b_neu.Click += lambda s, a: self.vergleichen()
-            self.b_zu.Click += lambda s, a: self.Close()
-            self.b_markieren.Click += lambda s, a: self.markieren()
-            self.b_uebernehmen.Click += lambda s, a: self.uebernehmen()
-            self.t_titel.Text = "Abgleich mit „%s“" % ld.Title
-            self.vergleichen()
-
-        def toleranz(self):
-            try:
-                return max(0.0, float((self.c_toleranz.Text or "10").replace(",", ".")))
-            except ValueError:
-                return 10.0
-
-        def vergleichen(self):
-            self.zeilen = abgleichen(doc, ld, unsere, self.toleranz())
-            self.zeigen()
-
-        def zeigen(self):
-            f = FILTER[max(0, self.c_filter.SelectedIndex)][1]
-            sichtbar = [z for z in self.zeilen if f(z)]
-            self.l_liste.ItemsSource = sichtbar
-            z = self.zeilen
-            n = lambda f: sum(1 for x in z if f(x))
-            self.t_zahlen.Text = ("%d Durchbrüche · %d synchron · %d mit Neuem von der Architektur · %d Lage/Größe/Typ "
-                                  "abweichend · %d fehlen im S&D-Modell · %d nur im S&D-Modell   |   Architektur: %d frei · "
-                                  "%d nicht frei · %d ungeprüft   –   %d angezeigt"
-                                  % (len(z), n(lambda x: x.synchron), n(lambda x: x.neu_von_arc),
-                                     n(lambda x: x.unser is not None and x.arc is not None and not x.geometrie_ok),
-                                     n(lambda x: x.arc is None), n(lambda x: x.unser is None),
-                                     n(lambda x: x.freigabe_arc is True), n(lambda x: x.freigabe_arc is False),
-                                     n(lambda x: x.arc is not None and x.freigabe_arc is None), len(sichtbar)))
-
-        def markieren(self):
-            ids = [x.unser.Id for x in self.l_liste.SelectedItems if x.unser is not None]
-            if not ids:
-                forms.alert("Bitte Zeilen wählen, die es bei uns gibt.", title="S&D abgleichen")
-                return
-            uidoc.Selection.SetElementIds(List[DB.ElementId](ids))
-            uidoc.ShowElements(List[DB.ElementId](ids))
-            self.Close()
-
-        def uebernehmen(self):
-            auswahl = list(self.l_liste.SelectedItems) or self.zeilen     # nichts gewählt: alle Durchbrüche
-            g, u, s = uebernehmen(doc, auswahl, bool(self.c_status.IsChecked), bool(self.c_kommentar.IsChecked),
-                                  bool(self.c_synchron.IsChecked))
-            self.zeigen()
-            forms.alert("%d Durchbrüche aktualisiert, %d ohne Änderung%s." % (
-                g, u, (", %d gesperrt (gehören gerade einem anderen Bearbeiter)" % s) if s else ""),
-                title="S&D abgleichen")
-
-    Fenster().ShowDialog()
 
 
 # ------------------------------------------------------------------ 3. Zurückspielen (ins geöffnete S&D-Modell)
@@ -628,58 +553,99 @@ def _kopieren(doc, quellen, ziel):
 
 
 def _nachziehen(z):
-    """Unveränderter Durchbruch: Werte, die im S&D-Modell noch fehlen bzw. veraltet sind. {GUID: Wert}"""
+    """Unveränderter Durchbruch: nur, was im S&D-Modell wirklich fehlt (sonst bleibt er unangetastet). {GUID: Wert}
+
+    - Freigabe/Kommentar aus der ersten Fassung (Text in DBK_Status/DBK_Kommentar) in die neuen Parameter
+    - Hinweis „Neu“/„Geändert …“ auf „unverändert“, sobald die Architektur ihn geprüft hat"""
     a = z.arc
     werte = {}
     p = a.get_Parameter(FREIGABE_GUID)
     if z.freigabe_arc is not None and (p is None or not p.HasValue):
-        werte[FREIGABE_GUID] = z.freigabe_arc            # aus der ersten Fassung (Text in DBK_Status)
-    if z.kommentar_arc and not _text(a, KOMMENTAR_GUID):
+        werte[FREIGABE_GUID] = bool(z.freigabe_arc)
+    if z.kommentar_arc and a.get_Parameter(KOMMENTAR_GUID) is None:
         werte[KOMMENTAR_GUID] = z.kommentar_arc
     aend = _text(a, AENDERUNG_GUID)
-    offen = bool(aend) and aend != "unverändert" and z.freigabe_arc is None    # Hinweis bleibt, bis geprüft ist
-    if aend != "unverändert" and not offen:
+    if aend and aend != "unverändert" and not aend.startswith("Entfällt") and z.freigabe_arc is not None:
         werte[AENDERUNG_GUID] = "unverändert"
     return werte
 
 
-def zurueckspielen(doc, ziel, ansicht, melden=lambda t: None, toleranz_mm=10):
-    """S&D-Modell ``ziel`` (in Revit geöffnet) auf unseren Stand bringen – nur Änderungen.
+def planen(doc, ziel, ansicht, toleranz_mm=10):
+    """Was würde „Zurückspielen“ tun? Ändert nichts. Gibt ein dict mit Zeilen und Listen."""
+    zeilen = abgleichen(doc, ziel, sd_in_ansicht(doc, ansicht), toleranz_mm)
+    unv = [z for z in zeilen if z.unser is not None and z.arc is not None and z.geometrie_ok]
+    plan = {
+        "ziel": ziel, "ansicht": ansicht, "zeilen": zeilen,
+        "uebernehmen": [z for z in zeilen if _zu_uebernehmen(z)],
+        "geaendert": [z for z in zeilen if z.unser is not None and z.arc is not None and not z.geometrie_ok],
+        "neu": [z for z in zeilen if z.unser is not None and z.arc is None],
+        "weg": [z for z in zeilen if z.unser is None],
+        "nachziehen": [(z, _nachziehen(z)) for z in unv if _nachziehen(z)],
+        "unveraendert": len(unv),
+    }
+    plan["gruppe"] = rueckfluss.gruppe_falsch(doc) + rueckfluss.gruppe_falsch(ziel)    # Parameter nach „Abhängigkeiten“
+    plan["sd_aenderungen"] = len(plan["geaendert"]) + len(plan["neu"]) + len(plan["weg"]) + len(plan["nachziehen"])
+    plan["nichts"] = not plan["sd_aenderungen"] and not plan["uebernehmen"] and not plan["gruppe"]
+    return plan
 
-    1. Freigaben und Kommentare der Architektur in unser Modell übernehmen.
-    2. Im S&D-Modell: geänderte Durchbrüche ersetzen (Freigabe leer, Kommentar bleibt, „Geändert … – bitte erneut
-       prüfen“), neue hinzufügen („Neu“), fehlende eine Runde lang „Entfällt“, danach löschen. Unveränderte bleiben.
-    Speichern bzw. Synchronisieren macht der Benutzer selbst – so entsteht in ACC die nächste Version."""
+
+def plan_text(plan):
+    def nr(liste):
+        n = [z.nummer for z in liste][:12]
+        return (" (" + ", ".join(n) + (" …" if len(liste) > 12 else "") + ")") if n else ""
+    return ("In unser Modell übernehmen (Freigabe/Kommentar der Architektur): %d%s\n\n"
+            "Im S&D-Modell „%s“:\n"
+            "  %d geändert – werden ersetzt, „bitte erneut prüfen“%s\n"
+            "  %d neu – werden hinzugefügt%s\n"
+            "  %d fehlen bei uns – „Entfällt“ (bzw. gelöscht, wenn schon „Entfällt“)%s\n"
+            "  %d Werte nachtragen (Freigabe aus der ersten Fassung, geprüfte Hinweise zurücksetzen)\n"
+            "  %d bleiben unangetastet%s"
+            % (len(plan["uebernehmen"]), nr(plan["uebernehmen"]), plan["ziel"].Title,
+               len(plan["geaendert"]), nr(plan["geaendert"]), len(plan["neu"]), nr(plan["neu"]),
+               len(plan["weg"]), nr(plan["weg"]), len(plan["nachziehen"]),
+               plan["unveraendert"] - len(plan["nachziehen"]),
+               ("\n\n%d DBK-Parameter werden in die Gruppe „Abhängigkeiten“ verschoben." % plan["gruppe"])
+               if plan["gruppe"] else ""))
+
+
+def ausfuehren(doc, plan, sicherung_basis, melden=lambda t: None):
+    """Plan umsetzen: erst Sicherung des S&D-Modells (Excel, JSON, PDF), dann übernehmen, dann nur die Änderungen
+    im S&D-Modell. Speichern bzw. Synchronisieren macht der Benutzer selbst – so entsteht in ACC die nächste Version."""
+    from . import sicherung
+    ziel = plan["ziel"]
     if ziel.IsReadOnly:
         raise ValueError("„%s“ ist schreibgeschützt geöffnet." % ziel.Title)
-    melden("Abgleichen …")
-    zeilen = abgleichen(doc, ziel, sd_in_ansicht(doc, ansicht), toleranz_mm)
+    melden("Sicherung des S&D-Modells (Excel, JSON, PDF) …")
+    ordner, n, pdf_fehler = sicherung.sichern(ziel, sicherung_basis)
+    erg = {"sicherung": ordner, "gesichert": n, "pdf_fehler": pdf_fehler, "unveraendert": plan["unveraendert"],
+           "geaendert": 0, "neu": 0, "entfaellt": 0, "geloescht": 0, "nachgezogen": 0, "gesperrt": {}}
     melden("Prüfung der Architektur in unser Modell übernehmen …")
-    uebernommen, _, gesperrt_uns = uebernehmen(doc, zeilen, True, True, False)
-    unv = [z for z in zeilen if z.unser is not None and z.arc is not None and z.geometrie_ok]
-    geaendert = [z for z in zeilen if z.unser is not None and z.arc is not None and not z.geometrie_ok]
-    neu = [z for z in zeilen if z.unser is not None and z.arc is None]
-    weg = [z for z in zeilen if z.unser is None]
-    nachziehen = dict((eid(z.arc.Id), _nachziehen(z)) for z in unv)
-    betroffen = [z.arc.Id for z in geaendert + weg] + [z.arc.Id for z in unv if nachziehen[eid(z.arc.Id)]]
-    melden("S&D-Modell: Elemente auschecken …")
+    erg["uebernommen"], _, erg["gesperrt_uns"] = uebernehmen(doc, plan["zeilen"], True, True, False)
+    for d in (doc, ziel):                       # DBK-Parameter in „Abhängigkeiten“
+        if rueckfluss.gruppe_falsch(d):
+            with _transaktion(d, "DBK: Parameter nach Abhängigkeiten") as t:
+                t.Start()
+                rueckfluss.gruppe_angleichen(d)
+                t.Commit()
+    if not plan["sd_aenderungen"]:
+        return erg
+    betroffen = ([z.arc.Id for z in plan["geaendert"] + plan["weg"]] + [z.arc.Id for z, _ in plan["nachziehen"]])
+    melden("S&D-Modell: betroffene Elemente auschecken …")
     frei, gesperrt = _bearbeitbar(ziel, betroffen)
-    erg = {"unveraendert": len(unv), "geaendert": 0, "neu": 0, "entfaellt": 0, "geloescht": 0, "nachgezogen": 0,
-           "uebernommen": uebernommen, "gesperrt_uns": gesperrt_uns,
-           "gesperrt": dict((z.nummer, gesperrt[eid(z.arc.Id)]) for z in geaendert + weg + unv
-                            if z.arc is not None and eid(z.arc.Id) in gesperrt)}
+    erg["gesperrt"] = dict((z.nummer, gesperrt[eid(z.arc.Id)])
+                           for z in plan["geaendert"] + plan["weg"] + [z for z, _ in plan["nachziehen"]]
+                           if eid(z.arc.Id) in gesperrt)
     melden("S&D-Modell aktualisieren …")
     with _transaktion(ziel, "DBK: S&D zurückspielen") as t:
         t.Start()
         rueckfluss.parameter_sicherstellen(ziel, [ziel.Settings.Categories.get_Item(GM)], PARAM_EXPORT)
-        for z in unv:
-            werte = nachziehen[eid(z.arc.Id)]
-            if werte and eid(z.arc.Id) in frei:
+        for z, werte in plan["nachziehen"]:
+            if eid(z.arc.Id) in frei:
                 for g, w in werte.items():
                     _setzen(z.arc, g, w)
                 erg["nachgezogen"] += 1
-        ersetzen = [z for z in geaendert if eid(z.arc.Id) in frei]
-        kopien = _kopieren(doc, [z.unser for z in ersetzen + neu], ziel)
+        ersetzen = [z for z in plan["geaendert"] if eid(z.arc.Id) in frei]
+        kopien = _kopieren(doc, [z.unser for z in ersetzen + plan["neu"]], ziel)
         for z in ersetzen:
             k = kopien.get(z.unser.UniqueId)
             if k is None:
@@ -689,13 +655,13 @@ def zurueckspielen(doc, ziel, ansicht, melden=lambda t: None, toleranz_mm=10):
             _setzen(k, AENDERUNG_GUID, z.aenderung + " – bitte erneut prüfen")
             ziel.Delete(z.arc.Id)
             erg["geaendert"] += 1
-        for z in neu:
+        for z in plan["neu"]:
             k = kopien.get(z.unser.UniqueId)
             if k is not None:
                 _setzen(k, ID_GUID, z.unser.UniqueId)
                 _setzen(k, AENDERUNG_GUID, "Neu")
                 erg["neu"] += 1
-        for z in weg:
+        for z in plan["weg"]:
             if eid(z.arc.Id) not in frei:
                 continue
             if _text(z.arc, AENDERUNG_GUID).startswith("Entfällt"):
@@ -705,5 +671,5 @@ def zurueckspielen(doc, ziel, ansicht, melden=lambda t: None, toleranz_mm=10):
                 _setzen(z.arc, AENDERUNG_GUID, "Entfällt")
                 erg["entfaellt"] += 1
         t.Commit()
-    _merker(doc, {"ansicht": ansicht.Name, "sd_modell": ziel.Title, "zeit": time.strftime("%d.%m.%Y %H:%M")})
+    _merker(doc, {"ansicht": plan["ansicht"].Name, "sd_modell": ziel.Title, "zeit": time.strftime("%d.%m.%Y %H:%M")})
     return erg

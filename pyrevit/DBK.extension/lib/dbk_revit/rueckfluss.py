@@ -51,6 +51,10 @@ def _datei_schreiben(pfad=DATEI):
     return pfad
 
 
+PARAMETERGRUPPE = DB.GroupTypeId.Constraints      # in Revit „Abhängigkeiten“
+DBK_NAMEN = set(p[0] for p in PARAMETER + [PARAMETER_ID] + PARAMETER_SD)
+
+
 def _gebunden(doc):
     namen = set()
     it = doc.ParameterBindings.ForwardIterator()
@@ -59,13 +63,41 @@ def _gebunden(doc):
     return namen
 
 
+def gruppe_falsch(doc):
+    """Wie viele DBK-Parameter liegen nicht in „Abhängigkeiten“? (ändert nichts)"""
+    n = 0
+    it = doc.ParameterBindings.ForwardIterator()
+    while it.MoveNext():
+        d = it.Key
+        if d.Name in DBK_NAMEN and isinstance(d, DB.InternalDefinition) and d.GetGroupTypeId() != PARAMETERGRUPPE:
+            n += 1
+    return n
+
+
+def gruppe_angleichen(doc):
+    """Alle DBK-Parameter in die Gruppe „Abhängigkeiten“ legen (auch früher unter „Daten“ angelegte).
+    In einer Transaktion aufrufen. Gibt die Anzahl verschobener Parameter zurück."""
+    n = 0
+    it = doc.ParameterBindings.ForwardIterator()
+    while it.MoveNext():
+        d = it.Key
+        if d.Name in DBK_NAMEN and isinstance(d, DB.InternalDefinition) and d.GetGroupTypeId() != PARAMETERGRUPPE:
+            try:
+                d.SetGroupTypeId(PARAMETERGRUPPE)
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
 def parameter_sicherstellen(doc, kategorien, liste=None):
-    """Legt DBK-Parameter an und bindet sie an die Kategorien der Durchbruchsfamilien.
+    """Legt DBK-Parameter an und bindet sie an die Kategorien der Durchbruchsfamilien – Gruppe „Abhängigkeiten“.
     liste: welche (Standard: die des Viewers, PARAMETER). Muss in einer Transaktion laufen.
     Gibt die Anzahl neu gebundener Parameter zurück."""
     app = doc.Application
     vorhanden = _gebunden(doc)
     liste = PARAMETER if liste is None else liste
+    gruppe_angleichen(doc)
     if all(p[0] in vorhanden for p in liste):
         return 0
     # Jedes Mal ein neuer Dateiname: Revit merkt sich sonst eine einmal fehlerhaft gelesene Datei
@@ -84,7 +116,7 @@ def parameter_sicherstellen(doc, kategorien, liste=None):
             if name in vorhanden:
                 continue
             d = grp.Definitions.get_Item(name)
-            if doc.ParameterBindings.Insert(d, app.Create.NewInstanceBinding(cats), DB.GroupTypeId.Data):
+            if doc.ParameterBindings.Insert(d, app.Create.NewInstanceBinding(cats), PARAMETERGRUPPE):
                 neu += 1
     finally:
         app.SharedParametersFilename = alt or ""

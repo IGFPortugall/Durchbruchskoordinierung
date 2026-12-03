@@ -1,5 +1,5 @@
 title: Closed BIM
 layout:
-  - SDExport
-  - SDAbgleich
-  - SDZurueck
+  - Ablauf
+  - Export
+  - Unstimmigkeiten

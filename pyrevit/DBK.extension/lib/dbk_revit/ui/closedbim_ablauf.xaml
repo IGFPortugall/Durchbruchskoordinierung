@@ -1,0 +1,126 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Closed BIM – Schlitze &amp; Durchbrüche mit der Architektur" Width="820" Height="820" MinHeight="500"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="12.5" Foreground="#18181b" Background="#f6f5f1">
+  <Window.Resources>
+<!--STIL-->
+    <Style x:Key="Weg" TargetType="Border" BasedOn="{StaticResource Karte}">
+      <Setter Property="Margin" Value="0,0,0,10"/>
+    </Style>
+    <Style x:Key="Marke" TargetType="Border">
+      <Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="8,1"/><Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Nr" TargetType="Border">
+      <Setter Property="Width" Value="20"/><Setter Property="Height" Value="20"/><Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Background" Value="#185fa5"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Margin" Value="0,1,10,0"/>
+    </Style>
+    <Style x:Key="NrText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="White"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Schritt" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#3f3f46"/>
+    </Style>
+  </Window.Resources>
+  <DockPanel Margin="18">
+    <!-- Stand + Schließen unten -->
+    <StackPanel DockPanel.Dock="Bottom">
+      <Border Style="{StaticResource Karte}" Background="#fafaf9" Margin="0,4,0,10">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Text="Unsere 3D-Ansicht" Style="{StaticResource Etikett}" Margin="0,0,0,4"/>
+          <TextBlock Grid.Column="1" x:Name="t_ansicht" TextWrapping="Wrap" Margin="0,0,0,4"/>
+          <TextBlock Grid.Row="1" Text="S&amp;D-Modelle" Style="{StaticResource Etikett}" Margin="0,0,0,4" VerticalAlignment="Top"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" x:Name="t_modelle" TextWrapping="Wrap" Margin="0,0,0,4"/>
+          <TextBlock Grid.Row="2" Text="Sicherungen" Style="{StaticResource Etikett}"/>
+          <TextBlock Grid.Row="2" Grid.Column="1" x:Name="t_sicherung" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          <Button Grid.Row="2" Grid.Column="2" x:Name="b_sicherung" Content="Ordner …" Padding="10,3"/>
+        </Grid>
+      </Border>
+      <DockPanel>
+        <Button x:Name="b_zu" DockPanel.Dock="Right" Content="Schließen" MinWidth="90"/>
+        <TextBlock/>
+      </DockPanel>
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="0,0,6,0">
+        <TextBlock Text="Ablauf" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock Foreground="#52525b" TextWrapping="Wrap" Margin="0,2,0,12"
+                   Text="Die Architektur prüft unsere Durchbrüche in Revit – in einem eigenen S&amp;D-Modell, das nur unsere Durchbrüche enthält. Jedes Fachmodell (HLS, ELT …) hat sein eigenes S&amp;D-Modell; das Werkzeug schlägt immer das passende vor."/>
+
+        <!-- A: einmalig -->
+        <Border Style="{StaticResource Weg}">
+          <DockPanel>
+            <Button x:Name="b_neu" DockPanel.Dock="Right" Content="Neue Revit-Datei …" MinWidth="170" VerticalAlignment="Top"/>
+            <StackPanel Margin="0,0,14,0">
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <Border Style="{StaticResource Marke}" Background="#e4e4e7"><TextBlock Text="einmalig" FontSize="11"/></Border>
+                <TextBlock Text="S&amp;D-Modell erstellen" FontWeight="SemiBold" FontSize="14"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource Schritt}"
+                         Text="Durchbrüche einer 3D-Ansicht als eigene Revit-Datei (gleiche Lage und Koordinaten, Grundriss je Ebene, 3D-Ansicht, Bauteilliste). Einmal in ACC ablegen und bei uns über Collaboration verknüpfen. Danach nie wieder neu – nur noch aktualisieren."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <!-- B: holen -->
+        <Border Style="{StaticResource Weg}">
+          <DockPanel>
+            <Button x:Name="b_unstimmig" DockPanel.Dock="Right" Content="Prüfen und übernehmen …" MinWidth="170" VerticalAlignment="Top"/>
+            <StackPanel Margin="0,0,14,0">
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <Border Style="{StaticResource Marke}" Background="#e3efd6"><TextBlock Text="nur zu uns" FontSize="11" Foreground="#3B6D11"/></Border>
+                <TextBlock Text="Freigaben und Kommentare holen" FontWeight="SemiBold" FontSize="14"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource Schritt}" Margin="0,0,0,6"
+                         Text="Die verknüpfte S&amp;D-Datei der Architektur in unserem Modell prüfen – sie muss dafür nicht geöffnet sein, sie bleibt unverändert."/>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="1" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="„Prüfen und übernehmen“ (bzw. Knopf „Unstimmigkeiten anzeigen“) – „Verknüpfung neu laden“ holt den letzten synchronisierten Stand der Architektur."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="2" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="Liste durchsehen: „Neu von der Architektur“ (Freigabe, Ablehnung, Kommentar), „Lage, Größe oder Typ weicht ab“. „In Revit markieren“ zeigt den Durchbruch – das Fenster bleibt offen."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="3" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="„Übernehmen“ – schreibt DBK_ARC_Freigabe und DBK_ARC_Kommentar an unsere Durchbrüche (gewählte Zeilen, sonst alle)."/></DockPanel>
+              <DockPanel><Border Style="{StaticResource Nr}"><TextBlock Text="4" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="Unser Modell synchronisieren."/></DockPanel>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <!-- C: beide Richtungen -->
+        <Border Style="{StaticResource Weg}">
+          <DockPanel>
+            <Button x:Name="b_aktualisieren" DockPanel.Dock="Right" Content="Aktualisieren …" MinWidth="170" VerticalAlignment="Top"
+                    Style="{StaticResource Haupt}"/>
+            <StackPanel Margin="0,0,14,0">
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <Border Style="{StaticResource Marke}" Background="#dbe8f6"><TextBlock Text="beide Richtungen" FontSize="11" Foreground="#185fa5"/></Border>
+                <TextBlock Text="Durchbrüche aktualisieren" FontWeight="SemiBold" FontSize="14"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource Schritt}" Margin="0,0,0,6"
+                         Text="Ein Lauf holt die Prüfung der Architektur zu uns und trägt unsere Änderungen ins S&amp;D-Modell ein. Vorher: Architektur hat synchronisiert (kurz absprechen); unsere Durchbrüche sind in der 3D-Ansicht sichtbar – was dort fehlt, gilt als entfallen."/>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="1" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="S&amp;D-Modell aus ACC in Revit öffnen (zusätzlich) – das ist der letzte synchronisierte Stand der Architektur."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="2" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="Zurück in unser Modell wechseln, „Aktualisieren …“ – 3D-Ansicht und S&amp;D-Modell sind vorgewählt."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="3" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="„Vorschau“: was übernommen, ersetzt, hinzugefügt, als „Entfällt“ markiert wird – noch ohne Änderung."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="4" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="„Aktualisieren“: Sicherung des S&amp;D-Modells (Excel, JSON, PDF) → Freigaben und Kommentare zu uns → im S&amp;D-Modell nur die Abweichungen (geändert: ersetzt, „bitte erneut prüfen“; neu: „Neu“; fehlend: „Entfällt“, eine Runde später gelöscht)."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="5" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="Im S&amp;D-Modell kontrollieren (Bauteilliste „S&amp;D Liste“, DBK_Aenderung) und synchronisieren = nächste Version in ACC. Passt etwas nicht: ohne Speichern schließen."/></DockPanel>
+              <DockPanel Margin="0,0,0,4"><Border Style="{StaticResource Nr}"><TextBlock Text="6" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="Unser Modell synchronisieren (übernommene Freigaben für die Kollegen)."/></DockPanel>
+              <DockPanel><Border Style="{StaticResource Nr}"><TextBlock Text="7" Style="{StaticResource NrText}"/></Border>
+                <TextBlock Style="{StaticResource Schritt}" Text="Architektur Bescheid geben – sie findet ihre Arbeit über DBK_Aenderung „Neu“ bzw. „Geändert …“."/></DockPanel>
+              <TextBlock Style="{StaticResource Schritt}" Foreground="#71717a" FontSize="11.5" Margin="0,6,0,0"
+                         Text="Elemente, die gerade jemand bearbeitet, lässt das Werkzeug in beiden Modellen aus und nennt den Bearbeiter – sie kommen beim nächsten Lauf dran."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

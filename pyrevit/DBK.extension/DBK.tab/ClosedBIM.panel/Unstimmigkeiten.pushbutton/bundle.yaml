@@ -1,0 +1,6 @@
+title: Unstimmigkeiten|anzeigen
+tooltip: Unsere Durchbrüche mit dem S&D-Modell der Architektur vergleichen (verknüpft oder geöffnet) – Lage, Größe, Typ, neue Freigaben und Kommentare, fehlende. Freigaben und Kommentare in unser Modell übernehmen.
+author: DBK
+context: doc-project
+engine:
+  persistent: true

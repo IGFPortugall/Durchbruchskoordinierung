@@ -1,4 +1,0 @@
-title: S&D|exportieren
-tooltip: Die Durchbrüche einer 3D-Ansicht als eigenes Revit-Projekt für die Architektur speichern – nur die Durchbrüche und ihre Ebenen, gleiche Lage und Koordinaten, je Ebene ein Grundriss und eine 3D-Ansicht. Die Architektur trägt dort DBK_Status und DBK_Kommentar ein.
-author: DBK
-context: doc-project
