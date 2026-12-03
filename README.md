@@ -129,57 +129,57 @@ Zwei Knöpfe:
 
 Oben: **Nächster Hinweis**, **In Revit zeigen**, **Viewer öffnen**. Prüfen, Kommentieren und Freigeben passieren im Viewer oder im Fenster **Durchbruchsprüfung**.
 
-**Closed BIM** (Abschnitt im Reiter DBK) – Prüfen durch die Architektur direkt in Revit, ohne Viewer:
+**Closed BIM** (Abschnitt im Reiter DBK) – Prüfen durch die Architektur direkt in Revit, ohne Viewer. Die Fenster
+sind bewusst knapp; erklärt wird alles in der **Anleitung** (Knopf „?“ in jedem Fenster): ein PDF mit Bildern der
+Dialoge. Die Bilder legt jedes Fenster beim Benutzen selbst ab (nur lokal unter `%APPDATA%\DBK\anleitung`, nicht im
+Repo) – die Anleitung ist so immer auf dem Stand der Oberfläche.
 
 Drei Knöpfe, jeder mit eigenem Fenster:
-- **Ablauf** – die vier Schritte mit dem Stand (3D-Ansicht, gefundene S&D-Modelle, Sicherungsordner); jeder Schritt
-  startbar.
-- **S&D-Modell exportieren** – oben die Wahl *S&D-Modell der Architektur aktualisieren* (Normalfall) oder *Neue
-  Revit-Datei erstellen* (nur beim ersten Mal); darunter 3D-Ansicht, S&D-Modell bzw. Speicherort, Sicherungsordner;
-  **Vorschau** und Ergebnis im selben Fenster.
-- **Unstimmigkeiten anzeigen** – Freigaben und Kommentare der Architektur **zu uns holen**, ohne das S&D-Modell zu
-  ändern (es muss nicht geöffnet sein, die Verknüpfung reicht): freies Fenster neben Revit, oben 3D-Ansicht und
-  S&D-Modell, **Verknüpfung neu laden** (letzter synchronisierter Stand), Liste mit Filtern, **In Revit markieren**
-  (zoomt hin, Fenster bleibt offen), **Übernehmen**. Gleich für HLS, ELT …: vorgeschlagen wird das S&D-Modell, dessen
-  Durchbrüche aus dem offenen Modell stammen.
+- **Ablauf** – die drei Wege (einmalig erstellen, Prüfung holen, aktualisieren) mit dem Stand (3D-Ansicht,
+  S&D-Modelle, Sicherungsordner). Ein **neues S&D-Modell** gibt es nur hier.
+- **S&D aktualisieren** – beide Richtungen in einem Lauf. Vorschau sofort beim Öffnen als Kacheln (zu uns, ersetzen,
+  neu, entfällt, unverändert); Fortschritt mit Schritten und Balken.
+- **Unstimmigkeiten** – Freigaben und Kommentare der Architektur zu uns holen, ohne das S&D-Modell zu ändern: freies
+  Fenster neben Revit, Liste mit Filtern, **In Revit markieren** (Fenster bleibt offen), **Übernehmen**,
+  **Bericht (PDF)**. Zur Auswahl stehen **alle** geladenen Verknüpfungen und geöffneten Modelle; oben die
+  S&D-Modelle, deren Durchbrüche aus dem offenen Modell stammen („… von uns“), Modelle ohne DBK-Kennung als
+  „kein S&D-Modell“ darunter.
 
-Jedes Fachmodell (HLS, ELT, …) hat sein eigenes S&D-Modell; alle nutzen dasselbe Werkzeug. Das Werkzeug fragt
-nach unserer 3D-Ansicht und dem passenden S&D-Modell (zeigt, wie viele Durchbrüche daraus aus dem offenen Modell
-stammen).
+Jedes Fachmodell (HLS, ELT, …) hat sein eigenes S&D-Modell; alle nutzen dasselbe Werkzeug.
 
-1. **S&D-Modell erstellen** (*S&D-Modell exportieren › Neue Revit-Datei erstellen*, nur einmal): 3D-Ansicht wählen, in der nur unsere Durchbrüche (Allgemeines Modell) sichtbar
-   sind. Das Werkzeug legt ein neues Revit-Projekt an – nur diese Durchbrüche mit ihren Ebenen, an exakt derselben
-   Stelle (gleiche interne und gemeinsame Koordinaten), je Ebene ein Grundriss, eine 3D-Ansicht „S&D 3D“ und die
-   Bauteilliste „S&D Liste“. Parameter je Durchbruch:
-   - `DBK_ARC_Freigabe` (Ja/Nein; leer = noch nicht geprüft) und `DBK_ARC_Kommentar` – füllt die Architektur
-   - `DBK_Aenderung` – von uns: Neu / Geändert: Lage … mm, Größe, Typ – bitte erneut prüfen / unverändert
-   - `DBK_ID` – Kennung unseres Originals (nicht ändern)
+1. **S&D-Modell erstellen** (*Ablauf › Neue Revit-Datei*, nur einmal): Es geht **alles Sichtbare der 3D-Ansicht**
+   in ein neues Revit-Projekt – an exakt derselben Stelle (gleiche interne und gemeinsame Koordinaten), mit Ebenen,
+   je Ebene ein Grundriss, eine 3D-Ansicht „S&D 3D“ und die Bauteilliste „S&D Liste“.
+   - **Durchbrüche** = Exemplare der Kategorie Allgemeines Modell (ohne verschachtelte Teile). Nur sie prüft die
+     Architektur.
+   - **Weitere Elemente** = alles andere Sichtbare, z. B. Leerrohre, Dosen, Kabeltrassen – als Bezug für die
+     Architektur. Nicht mit: Verknüpfungen, CAD-Importe, Systeme, Räume, Linien, Gruppen, Achsen, Kameras;
+     Dämmungen kommen mit ihrem Rohr.
 
-   Alle DBK-Parameter liegen in der Gruppe **Abhängigkeiten** (früher unter „Daten“ angelegte verschiebt das
-   nächste Aktualisieren).
+   Parameter (Gruppe **Abhängigkeiten**, feste GUIDs):
+   - `DBK_ID` – Kennung unseres Originals (an allen Elementen; nicht ändern)
+   - `DBK_Aenderung` – von uns: Neu / Geändert: Lage … mm, Größe, Typ – bitte erneut prüfen / Entfällt; leer, wenn
+     nichts zu tun ist (an allen Elementen)
+   - `DBK_ARC_Freigabe` (Ja/Nein; leer = noch nicht geprüft) und `DBK_ARC_Kommentar` – füllt die Architektur (nur
+     Durchbrüche)
 
-   Die Datei einmal in ACC ablegen (z. B. Ordner „Schlitz & Durchbrüche“) – danach bekommt sie nur noch neue
-   Versionen über „S&D-Modell der Architektur aktualisieren“, nie einen neuen Namen.
-2. Die Architektur öffnet die Datei und hakt `DBK_ARC_Freigabe` an, schreibt Kommentare.
-3. **Unstimmigkeiten anzeigen**: das S&D-Modell ist bei uns verknüpft – am besten über **Collaboration** (verbrauchtes
-   Paket; bleibt geladen, auch wenn das S&D-Modell selbst geöffnet ist) – oder in Revit geöffnet. Zuordnung über `DBK_ID`
-   (sonst über die Lage). „✓ synchron“ heißt: Lage, Größe, Typ gleich **und** Freigabe/Kommentar der Architektur
-   schon bei uns. Sonst steht da z. B. „Lage 120 mm · neu von ARC: Freigabe“. Filter: Handlungsbedarf, neu von der
-   Architektur, Geometrie weicht ab, freigegeben, nicht freigegeben, noch nicht geprüft. **Übernehmen** schreibt
-   `DBK_ARC_Freigabe` und `DBK_ARC_Kommentar` an unsere Durchbrüche (wahlweise nur bei passender Lage und Größe).
-4. **S&D-Modell der Architektur aktualisieren** (*S&D-Modell exportieren*): das S&D-Modell aus ACC **zusätzlich in Revit öffnen**, zurück ins eigene Modell, Knopf.
-   Das Werkzeug übernimmt erst Freigaben und Kommentare in unser Modell und ändert dann im geöffneten S&D-Modell
-   **nur, was sich geändert hat**: geänderte Durchbrüche ersetzen („Geändert … – bitte erneut prüfen“, Freigabe
-   leer, Kommentar bleibt), neue hinzufügen („Neu“), fehlende eine Runde lang „Entfällt“, danach löschen. Alles
-   andere bleibt unangetastet. Elemente, die gerade jemand anderes bearbeitet, lässt es aus und nennt den
-   Bearbeiter. **Speichern bzw. synchronisieren machst du selbst** – in ACC entsteht so die nächste Version
-   derselben Datei. Die Datei im Cloud-Ordner fasst das Werkzeug nie direkt an.
-   - **Vorschau** vorher: was übernommen, ersetzt, hinzugefügt, als „Entfällt“ markiert wird – oder „nichts
-     zurückzuspielen“. Ausgecheckt werden nur Elemente, die sich wirklich ändern (in beiden Modellen).
-   - **Sicherung** vor jeder Änderung, in einem einmal gewählten Ordner, je Lauf ein Unterordner
-     `<S&D-Modell>\<Datum_Uhrzeit>`: Excel-Liste (Nummer, DBK_ID, Familie, Typ, Freigabe, Kommentar, Änderung,
-     Lage, Drehung, Maße, Ebenen, Bearbeiter, IDs), JSON mit allen Exemplar-Parametern zum Wiederherstellen und
-     ein PDF (Bauteilliste, 3D-Ansicht, Grundrisse).
+   Die Datei einmal in ACC ablegen – danach bekommt sie nur noch neue Versionen über „S&D aktualisieren“.
+2. Die Architektur öffnet die Datei, setzt `DBK_ARC_Freigabe`, schreibt Kommentare, synchronisiert.
+3. **Unstimmigkeiten**: das S&D-Modell ist bei uns verknüpft (am besten über **Collaboration**) oder geöffnet.
+   Zuordnung über `DBK_ID` (sonst über die Lage, 50 mm). „synchron“ heißt: Lage, Größe, Typ gleich **und**
+   Freigabe/Kommentar schon bei uns. **Übernehmen** schreibt `DBK_ARC_Freigabe` und `DBK_ARC_Kommentar` an unsere
+   Durchbrüche (wahlweise nur an unveränderten).
+   **Bericht (PDF)**: vorn Kennzahlen und eine Liste aller Durchbrüche mit Freigabe, Änderung und Kommentar, danach
+   je Durchbruch eine halbe A4-Seite (Nummer, Freigabe, Familie/Typ, Ebene, Änderung, Abgleich, Kommentar).
+4. **S&D aktualisieren**: das S&D-Modell aus ACC **zusätzlich in Revit öffnen**, zurück ins eigene Modell, Knopf.
+   Erst werden Freigaben und Kommentare zu uns übernommen, dann ändert das Werkzeug im S&D-Modell **nur, was sich
+   geändert hat** – für Durchbrüche und weitere Elemente gleichermaßen, einzeln: geänderte ersetzen, neue hinzufügen,
+   fehlende eine Runde lang „Entfällt“, danach löschen. Bei Durchbrüchen bleibt der Kommentar, der Hinweis wird
+   geleert, sobald die Architektur geprüft hat; bei weiteren Elementen gilt der Hinweis eine Runde. Elemente, die
+   gerade jemand anderes bearbeitet, bleiben aus (mit Namen). **Speichern bzw. synchronisieren machst du selbst** –
+   in ACC entsteht so die nächste Version derselben Datei.
+   - **Sicherung** vor jeder Änderung, je Lauf ein Unterordner `<S&D-Modell>\<Datum_Uhrzeit>`: Excel-Liste und
+     JSON (Nummer, Freigabe, Kommentar, Änderung, Familie, Typ, Lage, DBK_ID, UniqueId).
 
 **Prüfstatus in Revit**: Beim Einlesen schreibt das Werkzeug an die eigenen Durchbrüche die Shared-Parameter
 `DBK_Status`, `DBK_Kommentar`, `DBK_Datum`, `DBK_Entschieden_Rolle` und `DBK_Entschieden_Person`

@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
 """Closed BIM – Bedienung in eigenen Fenstern (keine pyRevit-Dialoge).
 
-  Ablauf                    Dialog mit den vier Schritten und dem Stand; startet die anderen Fenster
-  S&D-Modell exportieren    Fenster: aktualisieren (Vorschau → Sicherung → nur Änderungen) oder neue Revit-Datei
-  Unstimmigkeiten anzeigen  freies Fenster neben Revit: Liste, Filter, „In Revit markieren“ (Fenster bleibt offen),
-                            Freigaben und Kommentare übernehmen
+  Ablauf                    Übersicht mit den drei Wegen und dem Stand; startet die anderen Fenster
+  S&D aktualisieren         Vorschau sofort → Sicherung → nur die Abweichungen ins geöffnete S&D-Modell
+                            (aus dem Ablauf auch: neues S&D-Modell erstellen)
+  Unstimmigkeiten           freies Fenster neben Revit: Liste, Filter, „In Revit markieren“ (Fenster bleibt offen),
+                            Freigaben und Kommentare übernehmen, Prüfbericht als PDF
+
+Erklärungen stehen in der Anleitung („?“), nicht in den Fenstern. Jedes Fenster legt beim Benutzen ein Bild von sich
+für die Anleitung ab (nur lokal).
 """
 from __future__ import unicode_literals
 
 import os
+import time
 import traceback
 
 import clr
@@ -16,16 +21,23 @@ clr.AddReference("PresentationFramework")     # WPF zuerst laden – im frischen
 clr.AddReference("PresentationCore")
 clr.AddReference("WindowsBase")
 import System
-from System.Windows import Visibility
+from System.Windows import Thickness, Visibility, FontWeights
+from System.Windows.Controls import Border, StackPanel, TextBlock
 from System.Windows.Media import SolidColorBrush, Color
 
-from . import closedbim
-from .fenster import Fenster, Warteschlange, besitzer, datei_speichern, ordner_waehlen
+from . import anleitung, closedbim
+from .fenster import Fenster, Warteschlange, besitzer, datei_oeffnen, datei_speichern, meldung, ordner_waehlen
 
 SCHLUESSEL_UNSTIMMIG = "DBK_Unstimmigkeiten_Fenster"
-ROT = SolidColorBrush(Color.FromRgb(163, 45, 45))
-DUNKEL = SolidColorBrush(Color.FromRgb(63, 63, 70))
-GRUEN = SolidColorBrush(Color.FromRgb(59, 109, 17))
+
+
+def _farbe(r, g, b):
+    return SolidColorBrush(Color.FromRgb(r, g, b))
+
+
+ROT, DUNKEL, GRUEN = _farbe(163, 45, 45), _farbe(63, 63, 70), _farbe(59, 109, 17)
+BLAU, GRAU, GRAU_HELL = _farbe(24, 95, 165), _farbe(113, 113, 122), _farbe(161, 161, 170)
+WEISS, LINIE = _farbe(255, 255, 255), _farbe(228, 228, 231)
 
 
 def _sichtbar(el, an):
@@ -42,96 +54,127 @@ def _ansicht_waehlen(combo, doc):
     return ansichten
 
 
-# ------------------------------------------------------------------ S&D-Modell exportieren
+def _info(f):
+    """„?“: Anleitung mit aktuellen Bildern bauen und öffnen."""
+    def klick(s, a):
+        try:
+            anleitung.oeffnen()
+        except Exception as e:
+            print(traceback.format_exc())
+            meldung("Anleitung", "Die Anleitung ließ sich nicht erstellen:\n%s" % e, f.fenster)
+    f.b_info.Click += klick
+
+
+def _bild_bei_anzeige(f, name):
+    """Beim ersten Anzeigen ein Bild für die Anleitung ablegen."""
+    f.fenster.ContentRendered += lambda s, a: anleitung.aufnehmen(f.fenster, name)
+
+
+def _bild(f, name):
+    """Bild jetzt ablegen (nur, wenn das Fenster schon sichtbar ist)."""
+    if f.fenster.IsLoaded:
+        f.rendern()
+        anleitung.aufnehmen(f.fenster, name)
+
+
+# ------------------------------------------------------------------ S&D aktualisieren / neues S&D-Modell
+
+STANDARD_SICHERUNG = os.path.join(os.path.expanduser("~"), "Documents", "DBK-Sicherungen")
+
 
 class ExportFenster(object):
-    """Aktualisieren (Normalfall) oder neue Revit-Datei – alles in einem Fenster mit Vorschau und Ergebnis."""
+    """„S&D aktualisieren“ (Normalfall, Vorschau sofort) bzw. – nur aus dem Ablauf – eine neue Revit-Datei erstellen."""
 
     def __init__(self, uiapp, modus="aktualisieren"):
         self.uiapp = uiapp
         self.doc = uiapp.ActiveUIDocument.Document
         self.f = f = Fenster("sd_export.xaml", besitzer(uiapp))
-        self.plan, self.quellen = None, []
+        self.neu = modus == "neu"
+        self.bildname = "export_neu" if self.neu else "export_aktualisieren"
+        self.plan, self.quellen, self.alle_quellen = None, [], []
         self.ansichten = _ansicht_waehlen(f.c_ansicht, self.doc)
         m = closedbim._merker(self.doc)
-        f.e_sicherung.Text = m.get("sicherung_ordner") or ""
+        self.sicherung = m.get("sicherung_ordner") or STANDARD_SICHERUNG
+        f.t_sicherung.Text = self.sicherung
+        f.t_sicherung.ToolTip = self.sicherung
         name = "%s_SD.rvt" % "".join(c if c.isalnum() or c in "-_ " else "_" for c in self.doc.Title).strip()
         f.e_pfad.Text = os.path.join(os.path.dirname(m["datei"]) if m.get("datei") else
                                      os.path.join(os.path.expanduser("~"), "Documents"), name)
-        f.o_neu.IsChecked = modus == "neu"
-        f.o_aktualisieren.IsChecked = modus != "neu"
-        f.o_aktualisieren.Checked += lambda s, a: self.modus_zeigen()
-        f.o_neu.Checked += lambda s, a: self.modus_zeigen()
+        if self.neu:
+            f.fenster.Title = f.t_titel.Text = "Neues S&D-Modell erstellen"
+            f.b_los.Content = "Erstellen"
+        for el in (f.l_modell, f.c_modell, f.l_sicherung, f.t_sicherung, f.b_sicherung, f.b_vorschau):
+            _sichtbar(el, not self.neu)
+        for el in (f.l_pfad, f.e_pfad, f.b_pfad):
+            _sichtbar(el, self.neu)
+        if f.c_ansicht.SelectedIndex < 0:       # noch keine Ansicht gemerkt: Auswahl gleich zeigen
+            self._ansicht_aendern()
         f.c_ansicht.SelectionChanged += lambda s, a: self.ansicht_gewechselt()
-        f.c_modell.SelectionChanged += lambda s, a: self.zuruecksetzen()
+        f.c_modell.SelectionChanged += lambda s, a: self.vorschau()
+        f.b_ansicht.Click += lambda s, a: self._ansicht_aendern()
         f.b_sicherung.Click += lambda s, a: self._ordner()
         f.b_pfad.Click += lambda s, a: self._pfad()
         f.b_vorschau.Click += lambda s, a: self.vorschau()
         f.b_los.Click += lambda s, a: self.los()
         f.b_zu.Click += lambda s, a: f.schliessen()
+        _info(f)
+        _bild_bei_anzeige(f, self.bildname)
         self.ansicht_gewechselt()
 
     # -- Zustand
-
-    @property
-    def neu(self):
-        return bool(self.f.o_neu.IsChecked)
 
     def ansicht(self):
         i = self.f.c_ansicht.SelectedIndex
         return self.ansichten[i] if 0 <= i < len(self.ansichten) else None
 
-    def ziel(self):
+    def quelle(self):
         i = self.f.c_modell.SelectedIndex
-        return self.quellen[i][1] if 0 <= i < len(self.quellen) else None
+        return self.quellen[i] if 0 <= i < len(self.quellen) else None
+
+    def _ansicht_aendern(self):
+        _sichtbar(self.f.t_ansicht, False)
+        _sichtbar(self.f.b_ansicht, False)
+        _sichtbar(self.f.c_ansicht, True)
 
     def ansicht_gewechselt(self):
-        a = self.ansicht()
-        unsere = closedbim.sd_in_ansicht(self.doc, a) if a else []
-        self.anzahl = len(unsere)
-        self.quellen = closedbim.sd_quellen(self.doc, unsere, nur_geoeffnet=True) if a else []
-        self.alle_quellen = closedbim.sd_quellen(self.doc, unsere) if a else []
-        self.f.c_modell.ItemsSource = ["%s – %d Durchbrüche, %d aus diesem Modell" % (b.replace("  (geöffnet)", ""), n, t)
-                                       for b, _, _, n, t in self.quellen]
-        self.f.c_modell.SelectedIndex = 0 if self.quellen else -1
-        self.modus_zeigen()
-
-    def zuruecksetzen(self):
+        f, a = self.f, self.ansicht()
         self.plan = None
-        self.f.t_vorschau_titel.Text = "Vorschau"
-        self.f.t_vorschau.Foreground = DUNKEL
-        self.f.t_vorschau.Text = ("„Erstellen“ legt die neue Revit-Datei an." if self.neu else
-                                  "„Vorschau“ zeigt, was sich ändert – noch ohne etwas zu ändern.")
-        self.f.b_los.IsEnabled = self.neu
-
-    def modus_zeigen(self):
-        f, neu = self.f, self.neu
-        for el in (f.l_modell, f.c_modell, f.l_sicherung, f.e_sicherung, f.b_sicherung, f.b_vorschau):
-            _sichtbar(el, not neu)
-        for el in (f.l_pfad, f.e_pfad, f.b_pfad):
-            _sichtbar(el, neu)
-        f.b_los.Content = "Erstellen" if neu else "Aktualisieren"
-        hinweis = []
-        if self.ansicht() is None:
-            hinweis.append("Bitte die 3D-Ansicht wählen, in der unsere Durchbrüche sichtbar sind.")
+        unsere = closedbim.sd_in_ansicht(self.doc, a) if a else []
+        weitere = len(closedbim.weitere_in_ansicht(self.doc, a)) if a and self.neu else 0
+        f.t_ansicht.Text = ("%s  ·  %d Durchbrüche%s" % (a.Name, len(unsere), ("  ·  %d weitere Elemente" % weitere)
+                                                          if weitere else "")) if a else "–"
+        self.quellen = closedbim.sd_quellen(self.doc, unsere, nur_geoeffnet=True) if a else []
+        self.alle_quellen = [q for q in closedbim.sd_quellen(self.doc, unsere) if q[4]] if a else []
+        f.c_modell.ItemsSource = [closedbim.quelle_text(q).replace("  (geöffnet)", "") for q in self.quellen]
+        hinweis = ""
+        if a is None:
+            hinweis = "Bitte die 3D-Ansicht wählen."
+        elif not self.neu and not any(q[3] for q in self.quellen):
+            hinweis = "Kein S&D-Modell geöffnet – erst aus ACC öffnen, dann dieses Fenster neu öffnen."
+        elif self.neu and self.alle_quellen:
+            hinweis = ("Es gibt schon ein S&D-Modell (%s). Eine neue Datei verliert die Prüfung der Architektur."
+                       % self.alle_quellen[0][0])
+        f.t_hinweis.Text = hinweis
+        _sichtbar(f.t_hinweis, bool(hinweis))
+        if self.neu:
+            self._ergebnis("Bereit", "")
+            f.b_los.IsEnabled = a is not None
+        elif self.quellen:
+            f.c_modell.SelectedIndex = 0        # löst die Vorschau aus
+            if self.plan is None:
+                self.vorschau()
         else:
-            hinweis.append("%d Durchbrüche in der Ansicht." % self.anzahl)
-        if not neu and not self.quellen and self.ansicht() is not None:
-            hinweis.append("Kein passendes S&D-Modell geöffnet – das S&D-Modell aus ACC in Revit öffnen, zurück in unser "
-                           "Modell wechseln und dieses Fenster neu öffnen.")
-        if neu and self.alle_quellen:
-            hinweis.append("Für diese Durchbrüche gibt es schon ein S&D-Modell (%s). Eine neue Datei ist nur beim ersten "
-                           "Mal nötig – sonst geht die Prüfung der Architektur verloren. Meist ist „Aktualisieren“ richtig."
-                           % self.alle_quellen[0][0])
-        f.t_hinweis.Text = "\n".join(hinweis)
-        self.zuruecksetzen()
+            self._ergebnis("Vorschau", "")
+            f.b_los.IsEnabled = False
 
     # -- Eingaben
 
     def _ordner(self):
-        o = ordner_waehlen("Ordner für die Sicherungen der S&D-Modelle", self.f.e_sicherung.Text)
+        o = ordner_waehlen("Ordner für die Sicherungen der S&D-Modelle", self.sicherung)
         if o:
-            self.f.e_sicherung.Text = o
+            self.sicherung = o
+            self.f.t_sicherung.Text = self.f.t_sicherung.ToolTip = o
+            closedbim._merker(self.doc, {"sicherung_ordner": o})
 
     def _pfad(self):
         p = datei_speichern("S&D-Modell speichern unter", os.path.basename(self.f.e_pfad.Text),
@@ -139,46 +182,112 @@ class ExportFenster(object):
         if p:
             self.f.e_pfad.Text = p
 
-    # -- Ablauf
+    # -- Anzeige
 
     def _lauf(self, text):
-        _sichtbar(self.f.k_lauf, bool(text))
-        self.f.t_status.Text = text or ""
-        for b in (self.f.b_vorschau, self.f.b_los, self.f.b_zu):
-            b.IsEnabled = not text
-        self.f.rendern()
+        """Kurzer Vorgang ohne Schritte (Vergleichen)."""
+        self._schritte = [text] if text else []
+        self._schritt(0 if text else None)
 
-    def _ergebnis(self, titel, text, farbe=None):
-        self.f.t_vorschau_titel.Text = titel
-        self.f.t_vorschau.Text = text
-        self.f.t_vorschau.Foreground = farbe or DUNKEL
+    def _start(self, schritte):
+        """Fortschritt mit Schrittliste anzeigen; danach self._schritt(i) je Schritt aufrufen."""
+        self._schritte = list(schritte)
+        self._schritt(0)
+        return self._schritt
+
+    def _schritt(self, i):
+        """Schritt i beginnt (i = Anzahl: fertig, None: Anzeige ausblenden)."""
+        f, schritte = self.f, self._schritte
+        aktiv = i is not None and bool(schritte)
+        _sichtbar(f.k_lauf, aktiv)
+        for b in (f.b_vorschau, f.b_los, f.b_zu):
+            b.IsEnabled = not aktiv
+        if aktiv:
+            n = len(schritte)
+            fertig = min(i, n)
+            f.t_status.Text = ("Schritt %d von %d: %s" % (i + 1, n, schritte[i])) if i < n else "Fertig"
+            f.t_prozent.Text = "%d %%" % int(round(100.0 * fertig / n))
+            breite = f.p_balken.Parent.ActualWidth or 640
+            f.p_balken.Width = breite * fertig / float(n)
+            f.s_schritte.Children.Clear()
+            if n > 1:
+                for k, s in enumerate(schritte):
+                    t = TextBlock()
+                    t.Text = u"%s  %s" % (u"✓" if k < i else (u"●" if k == i else u"○"), s)
+                    t.Margin = Thickness(0, 1, 0, 1)
+                    t.Foreground = GRUEN if k < i else (BLAU if k == i else GRAU_HELL)
+                    if k == i:
+                        t.FontWeight = FontWeights.SemiBold
+                    f.s_schritte.Children.Add(t)
+        f.rendern()
+
+    def _ergebnis(self, titel, text, farbe=None, kacheln=None):
+        """Titel, Kennzahlen als Kacheln [(Zahl, Bezeichnung)] und kurze Zusatzzeilen."""
+        f = self.f
+        f.t_vorschau_titel.Text = titel
+        f.t_vorschau_titel.Foreground = farbe or _farbe(24, 24, 27)
+        f.t_vorschau.Text = text or ""
+        f.t_vorschau.Foreground = ROT if farbe is ROT else GRAU
+        _sichtbar(f.t_vorschau, bool(text))
+        f.g_zahlen.Children.Clear()
+        for zahl, name in kacheln or []:
+            k = Border()
+            k.Background, k.BorderBrush = WEISS, LINIE
+            k.BorderThickness = Thickness(1)
+            k.CornerRadius = System.Windows.CornerRadius(6)
+            k.Padding = Thickness(10, 7, 10, 7)
+            k.Margin = Thickness(0, 0, 8, 0)
+            sp = StackPanel()
+            z = TextBlock()
+            z.Text = "%d" % zahl
+            z.FontSize = 20
+            z.FontWeight = FontWeights.SemiBold
+            z.Foreground = (BLAU if zahl else GRAU_HELL)
+            n = TextBlock()
+            n.Text = name
+            n.Foreground = GRAU
+            n.FontSize = 11.5
+            sp.Children.Add(z)
+            sp.Children.Add(n)
+            k.Child = sp
+            f.g_zahlen.Children.Add(k)
+        _sichtbar(f.g_zahlen, bool(kacheln))
 
     def _fehler(self, e):
         print(traceback.format_exc())
         self._ergebnis("Fehler", unicode(e), ROT)
 
+    # -- Ablauf
+
     def vorschau(self):
-        ziel, ansicht = self.ziel(), self.ansicht()
-        if ziel is None or ansicht is None:
+        if self.neu:
+            return
+        q, ansicht = self.quelle(), self.ansicht()
+        if q is None or ansicht is None:
             self._ergebnis("Vorschau", "Bitte 3D-Ansicht und geöffnetes S&D-Modell wählen.", ROT)
+            self.f.b_los.IsEnabled = False
+            return
+        if not q[3]:
+            self.plan = None
+            self._ergebnis("Kein S&D-Modell", "„%s“ enthält keine Durchbrüche mit DBK-Kennung." % q[1].Title, ROT)
+            self.f.b_los.IsEnabled = False
             return
         try:
             self._lauf("Vergleichen …")
-            self.plan = closedbim.planen(self.doc, ziel, ansicht)
+            self.plan = closedbim.planen(self.doc, q[1], ansicht)
         except Exception as e:
             self._fehler(e)
             return
         finally:
             self._lauf(None)
         if self.plan["nichts"]:
-            self._ergebnis("Nichts zu tun", "„%s“ ist auf dem Stand von „%s“ – %d Durchbrüche stimmen in Lage, Größe, "
-                           "Typ, Freigabe und Kommentar überein." % (ziel.Title, ansicht.Name, self.plan["unveraendert"]), GRUEN)
+            self._ergebnis("Alles aktuell", "", GRUEN, closedbim.plan_kacheln(self.plan))
             self.f.b_los.IsEnabled = False
-            return
-        self._ergebnis("Vorschau – noch nichts geändert", closedbim.plan_text(self.plan) +
-                       "\n\n„Aktualisieren“ sichert zuerst das S&D-Modell (Excel, JSON, PDF), dann übernimmt und ändert es. "
-                       "Gespeichert bzw. synchronisiert wird nicht.")
-        self.f.b_los.IsEnabled = True
+        else:
+            self._ergebnis("Vorschau – noch nichts geändert", closedbim.plan_details(self.plan), None,
+                           closedbim.plan_kacheln(self.plan))
+            self.f.b_los.IsEnabled = True
+        _bild(self.f, self.bildname)
 
     def los(self):
         if self.neu:
@@ -190,32 +299,38 @@ class ExportFenster(object):
         if self.plan is None:
             self.vorschau()
             return
-        basis = self.f.e_sicherung.Text.strip()
-        if not basis or not os.path.isdir(basis):
-            basis = ordner_waehlen("Ordner für die Sicherungen der S&D-Modelle")
-            if not basis:
-                return
-            self.f.e_sicherung.Text = basis
-        closedbim._merker(self.doc, {"sicherung_ordner": basis})
+        basis = self.sicherung                  # Standard: Dokumente\DBK-Sicherungen (wird bei Bedarf angelegt)
+        if not os.path.isdir(basis):
+            os.makedirs(basis)
         try:
-            e = closedbim.ausfuehren(self.doc, self.plan, basis, self._lauf)
+            e = closedbim.ausfuehren(self.doc, self.plan, basis, self._start(closedbim.SCHRITTE_AKTUALISIEREN))
         except Exception as ex:
             self._fehler(ex)
             return
         finally:
-            self._lauf(None)
+            self._schritt(None)
         g = e["gesperrt"]
-        self._ergebnis(
-            "Erledigt – jetzt im S&D-Modell synchronisieren",
-            "Sicherung (%d Durchbrüche): %s%s\n\nIn unser Modell übernommen: %d%s\n\n"
-            "S&D-Modell „%s“ (noch nicht gespeichert):\n  %d geändert – ersetzt\n  %d neu\n  %d „Entfällt“, %d gelöscht\n"
-            "  %d Werte nachgetragen%s\n\nWenn etwas nicht stimmt: S&D-Modell schließen, ohne zu speichern."
-            % (e["gesichert"], e["sicherung"], ("\nPDF nicht möglich: %s" % e["pdf_fehler"]) if e["pdf_fehler"] else "",
-               e["uebernommen"], (" (%d bei uns gesperrt)" % e["gesperrt_uns"]) if e["gesperrt_uns"] else "",
-               self.plan["ziel"].Title, e["geaendert"], e["neu"], e["entfaellt"], e["geloescht"], e["nachgezogen"],
-               ("\n\nAusgelassen, weil gerade in Bearbeitung: " +
-                ", ".join("%s (%s)" % (n, b) for n, b in sorted(g.items())[:12]) + (" …" if len(g) > 12 else "")) if g else ""),
-            GRUEN)
+        zeilen = ["Sicherung: %s" % e["sicherung"]]
+        if e["w_geaendert"] or e["w_neu"] or e["w_entfaellt"] or e["w_geloescht"]:
+            zeilen.append("Weitere Elemente: %d ersetzt · %d neu · %d entfällt · %d gelöscht" % (
+                e["w_geaendert"], e["w_neu"], e["w_entfaellt"], e["w_geloescht"]))
+        if e["geloescht"]:
+            zeilen.append("Gelöscht (waren schon „Entfällt“): %d" % e["geloescht"])
+        if e["nachgezogen"]:
+            zeilen.append("Werte nachgetragen bzw. Hinweise geleert: %d" % e["nachgezogen"])
+        if e["gesperrt_uns"]:
+            zeilen.append("Bei uns gesperrt, nicht übernommen: %d" % e["gesperrt_uns"])
+        if g:
+            zeilen.append("Ausgelassen (in Bearbeitung): " + ", ".join(
+                "%s (%s)" % (n, b) for n, b in sorted(g.items())[:10]) + (" …" if len(g) > 10 else ""))
+        if e.get("nicht_kopiert"):
+            zeilen.append("Nicht kopierbar: %d Elemente" % e["nicht_kopiert"])
+        if e.get("alte_entfernt"):
+            zeilen.append("Alte Parameter entfernt: %s" % ", ".join(e["alte_entfernt"]))
+        zeilen.append("Passt etwas nicht: S&D-Modell ohne Speichern schließen.")
+        self._ergebnis("Erledigt – jetzt „%s“ synchronisieren" % self.plan["ziel"].Title, "\n".join(zeilen), GRUEN,
+                       [(e["uebernommen"], "zu uns"), (e["geaendert"], "ersetzt"), (e["neu"], "neu"),
+                        (e["entfaellt"], "entfällt"), (e["unveraendert"], "unverändert")])
         self.plan = None
         self.f.b_los.IsEnabled = False
 
@@ -225,16 +340,16 @@ class ExportFenster(object):
             self._ergebnis("Angaben fehlen", "Bitte 3D-Ansicht und Speicherort (….rvt) angeben.", ROT)
             return
         try:
-            e = closedbim.exportieren(self.doc, ansicht, pfad, self._lauf)
+            e = closedbim.exportieren(self.doc, ansicht, pfad, self._start(closedbim.SCHRITTE_NEU))
         except Exception as ex:
             self._fehler(ex)
             return
         finally:
-            self._lauf(None)
-        self._ergebnis("Erstellt", "%d Durchbrüche mit %d Ebenen gespeichert:\n%s\n\nNächste Schritte: Datei einmal in ACC "
-                       "ablegen · Architektur prüft (DBK_ARC_Freigabe, DBK_ARC_Kommentar) · bei uns über Collaboration "
-                       "verknüpfen · „Unstimmigkeiten anzeigen“ · bei Änderungen „S&D-Modell der Architektur aktualisieren“."
-                       % (e["anzahl"], e["ebenen"], e["pfad"]), GRUEN)
+            self._schritt(None)
+        self._ergebnis("Erstellt", "%s\nNächster Schritt: in ACC ablegen und bei uns über Collaboration verknüpfen.%s"
+                       % (e["pfad"], ("\nNicht kopierbar: %d Elemente" % e["nicht_kopiert"]) if e["nicht_kopiert"]
+                          else ""), GRUEN,
+                       [(e["anzahl"], "Durchbrüche"), (e["weitere"], "weitere Elemente"), (e["ebenen"], "Ebenen")])
 
     def zeigen(self):
         self.f.modal()
@@ -253,7 +368,7 @@ class UnstimmigFenster(object):
         self.doc = uiapp.ActiveUIDocument.Document
         self.f = f = Fenster("sd_abgleich.xaml", besitzer(uiapp))
         self.q = Warteschlange(self.fehler)
-        self.zeilen, self.quellen = [], []
+        self.zeilen, self.quellen, self.verglichen = [], [], None
         f.c_filter.ItemsSource = [n for n, _ in closedbim.FILTER]
         f.c_filter.SelectedIndex = 0
         f.c_toleranz.Text = "10"
@@ -264,10 +379,13 @@ class UnstimmigFenster(object):
         f.b_laden.Click += lambda s, a: self.q.auftrag("Verknüpfung neu laden", lambda u: self.neu_laden())
         f.b_markieren.Click += lambda s, a: self.q.auftrag("In Revit markieren", self.markieren)
         f.b_uebernehmen.Click += lambda s, a: self.q.auftrag("Übernehmen", lambda u: self.uebernehmen())
+        f.b_bericht.Click += lambda s, a: self.q.auftrag("Bericht", lambda u: self.bericht())
         f.b_zu.Click += lambda s, a: f.schliessen()
         f.fenster.Closed += lambda s, a: System.AppDomain.CurrentDomain.SetData(SCHLUESSEL_UNSTIMMIG, None)
+        _info(f)
+        _bild_bei_anzeige(f, "unstimmigkeiten")
         self.quellen_laden()                    # im API-Kontext des Knopfs
-        if self.quellen:
+        if self.quellen and self.quellen[0][3]:
             self.vergleichen()
 
     def fehler(self, text):
@@ -283,17 +401,20 @@ class UnstimmigFenster(object):
         i = self.f.c_ansicht.SelectedIndex
         return self.ansichten[i] if 0 <= i < len(self.ansichten) else None
 
+    def quelle(self):
+        i = self.f.c_modell.SelectedIndex
+        return self.quellen[i] if 0 <= i < len(self.quellen) else None
+
     def quellen_laden(self):
         a = self.ansicht()
         self.unsere = closedbim.sd_in_ansicht(self.doc, a) if a else []
         self.quellen = closedbim.sd_quellen(self.doc, self.unsere) if a else []
-        self.f.c_modell.ItemsSource = ["%s – %d Durchbrüche, %d aus diesem Modell" % (b, n, t) for b, _, _, n, t in self.quellen]
+        self.f.c_modell.ItemsSource = [closedbim.quelle_text(q) for q in self.quellen]
         self.f.c_modell.SelectedIndex = 0 if self.quellen else -1
         if a is None:
-            self.status("Bitte die 3D-Ansicht wählen, in der unsere Durchbrüche sichtbar sind.")
+            self.status("Bitte die 3D-Ansicht wählen.")
         elif not self.quellen:
-            self.status("Kein S&D-Modell gefunden – verknüpfen (z. B. über Collaboration) oder in Revit öffnen, dann "
-                        "3D-Ansicht erneut wählen.")
+            self.status("Keine Verknüpfung geladen und kein weiteres Modell geöffnet.")
 
     def toleranz(self):
         try:
@@ -302,41 +423,44 @@ class UnstimmigFenster(object):
             return 10.0
 
     def neu_laden(self):
-        """Verknüpftes S&D-Modell neu laden (letzter synchronisierter Stand), dann neu vergleichen."""
+        """Verknüpftes Modell neu laden (letzter synchronisierter Stand), dann neu vergleichen."""
         from Autodesk.Revit import DB
-        i = self.f.c_modell.SelectedIndex
-        if not (0 <= i < len(self.quellen)):
-            self.fehler("Bitte ein S&D-Modell wählen.")
+        q = self.quelle()
+        if q is None:
+            self.fehler("Bitte ein Modell wählen.")
             return
-        bezeichnung, ld, geoeffnet = self.quellen[i][0], self.quellen[i][1], self.quellen[i][2]
-        if geoeffnet:
-            self.status("„%s“ ist in Revit geöffnet – das ist schon der aktuelle Stand (neuester Stand: Modell schließen "
-                        "und aus ACC neu öffnen)." % ld.Title)
+        if q[2]:
+            self.status("„%s“ ist geöffnet – das ist schon der aktuelle Stand." % q[1].Title)
             return
-        titel = ld.Title
+        titel = q[1].Title
         self.status("„%s“ wird neu geladen …" % titel)
         for li in DB.FilteredElementCollector(self.doc).OfClass(DB.RevitLinkInstance):
             d = li.GetLinkDocument()
-            if d is not None and d.Equals(ld):
+            if d is not None and d.Equals(q[1]):
                 self.doc.GetElement(li.GetTypeId()).Reload()
                 break
         self.quellen_laden()
-        namen = [q[1].Title for q in self.quellen]
+        namen = [x[1].Title for x in self.quellen]
         if titel in namen:
             self.f.c_modell.SelectedIndex = namen.index(titel)
         self.vergleichen()
         self.status("„%s“ neu geladen und verglichen." % titel)
 
     def vergleichen(self):
-        i = self.f.c_modell.SelectedIndex
-        if not (0 <= i < len(self.quellen)):
-            self.fehler("Bitte ein S&D-Modell wählen.")
+        q = self.quelle()
+        if q is None:
+            self.fehler("Bitte ein Modell wählen.")
             return
         self.status("Vergleichen …")
-        self.zeilen = closedbim.abgleichen(self.doc, self.quellen[i][1], self.unsere, self.toleranz())
-        self.f.fenster.Title = "Unstimmigkeiten – %s" % self.quellen[i][1].Title
+        self.zeilen = closedbim.abgleichen(self.doc, q[1], self.unsere, self.toleranz())
+        self.verglichen = q[1]
+        self.f.fenster.Title = "Unstimmigkeiten – %s" % q[1].Title
         self.zeigen()
-        self.status("Verglichen mit „%s“." % self.quellen[i][1].Title)
+        fehlen = closedbim.parameter_fehlen(self.doc)
+        self.status(("Verglichen mit „%s“." % q[1].Title) + (
+            "  Fehlende Parameter (%s) legt „Übernehmen“ an." % ", ".join(fehlen) if fehlen else "") + (
+            "" if q[3] else "  Hinweis: kein S&D-Modell – Zuordnung nur über die Lage."))
+        _bild(self.f, "unstimmigkeiten")
 
     def zeigen(self):
         f = closedbim.FILTER[max(0, self.f.c_filter.SelectedIndex)][1]
@@ -345,11 +469,9 @@ class UnstimmigFenster(object):
         z = self.zeilen
         n = lambda f: sum(1 for x in z if f(x))
         self.f.t_zahlen.Text = (
-            "%d Durchbrüche · %d synchron · %d mit Neuem von der Architektur · %d Lage/Größe/Typ abweichend · %d fehlen "
-            "im S&D-Modell · %d nur im S&D-Modell   |   Architektur: %d frei · %d nicht frei · %d ungeprüft   –   %d angezeigt"
-            % (len(z), n(lambda x: x.synchron), n(lambda x: x.neu_von_arc),
-               n(lambda x: x.unser is not None and x.arc is not None and not x.geometrie_ok),
-               n(lambda x: x.arc is None), n(lambda x: x.unser is None),
+            "%d Durchbrüche  ·  %d synchron  ·  %d neu von der Architektur  ·  %d abweichend  ·  "
+            "Architektur: %d frei, %d nicht frei, %d offen  ·  %d angezeigt"
+            % (len(z), n(lambda x: x.synchron), n(lambda x: x.neu_von_arc), n(lambda x: not x.geometrie_ok),
                n(lambda x: x.freigabe_arc is True), n(lambda x: x.freigabe_arc is False),
                n(lambda x: x.arc is not None and x.freigabe_arc is None), len(sichtbar)))
 
@@ -371,11 +493,38 @@ class UnstimmigFenster(object):
     def uebernehmen(self):
         auswahl = list(self.f.l_liste.SelectedItems) or self.zeilen     # nichts gewählt: alle Durchbrüche
         self.status("Übernehmen …")
+        fehlten = closedbim.parameter_fehlen(self.doc)
         g, u, s = closedbim.uebernehmen(self.doc, auswahl, bool(self.f.c_status.IsChecked),
                                         bool(self.f.c_kommentar.IsChecked), bool(self.f.c_synchron.IsChecked))
         self.zeigen()
-        self.status("%d Durchbrüche aktualisiert, %d ohne Änderung%s." % (
-            g, u, (", %d gesperrt (gehören gerade einem anderen Bearbeiter)" % s) if s else ""))
+        self.status("%s%d übernommen, %d ohne Änderung%s – danach unser Modell synchronisieren." % (
+            ("Angelegt: %s. " % ", ".join(fehlten)) if fehlten else "", g, u,
+            (", %d gesperrt (in Bearbeitung)" % s) if s else ""))
+
+    def bericht(self):
+        if not self.zeilen or self.verglichen is None:
+            self.fehler("Erst vergleichen.")
+            return
+        from . import bericht
+        m = closedbim._merker(self.doc)
+        ordner = m.get("sicherung_ordner") or STANDARD_SICHERUNG
+        if not os.path.isdir(ordner):
+            os.makedirs(ordner)
+        titel = self.verglichen.Title
+        vorschlag = "Prüfbericht %s %s.pdf" % ("".join(c if c.isalnum() or c in "-_ " else "_" for c in titel).strip(),
+                                               time.strftime("%Y-%m-%d"))
+        pfad = datei_speichern("Prüfbericht speichern unter", vorschlag, ordner, "PDF (*.pdf)|*.pdf")
+        if not pfad:
+            return
+        self.status("Bericht wird erstellt …")
+        try:
+            bericht.erstellen(self.zeilen, pfad, self.doc.Title, titel)
+        except Exception as ex:                 # meist: Datei ist gerade im PDF-Betrachter offen
+            print(traceback.format_exc())
+            self.fehler("Bericht nicht gespeichert (%s) – ist „%s“ gerade geöffnet?" % (ex, os.path.basename(pfad)))
+            return
+        self.status("Bericht gespeichert: %s" % pfad)
+        datei_oeffnen(pfad)
 
 
 def unstimmigkeiten(uiapp):
@@ -398,14 +547,13 @@ def stand(doc):
     """Texte für den Dialog: 3D-Ansicht, S&D-Modelle, Sicherungsordner."""
     m = closedbim._merker(doc)
     ansicht = next((v for v in closedbim.ansichten_3d(doc) if v.Name == m.get("ansicht")), None)
-    sicherung = m.get("sicherung_ordner") or "noch keiner – beim ersten Aktualisieren wählen"
+    sicherung = m.get("sicherung_ordner") or STANDARD_SICHERUNG
     if ansicht is None:
-        return {"ansicht": "noch keine – beim ersten Export wählen", "modelle": "–", "sicherung": sicherung}
+        return {"ansicht": "noch keine", "modelle": "–", "sicherung": sicherung}
     unsere = closedbim.sd_in_ansicht(doc, ansicht)
-    quellen = closedbim.sd_quellen(doc, unsere)
-    modelle = "\n".join("%s – %d Durchbrüche, %d aus diesem Modell" % (b, n, t) for b, _, _, n, t in quellen) or \
-        "keins gefunden – S&D-Modell verknüpfen (Collaboration) oder öffnen"
-    return {"ansicht": "%s (%d Durchbrüche)" % (ansicht.Name, len(unsere)), "modelle": modelle, "sicherung": sicherung}
+    quellen = [q for q in closedbim.sd_quellen(doc, unsere) if q[3]]
+    modelle = "\n".join(closedbim.quelle_text(q) for q in quellen) or "keins verknüpft oder geöffnet"
+    return {"ansicht": "%s  ·  %d Durchbrüche" % (ansicht.Name, len(unsere)), "modelle": modelle, "sicherung": sicherung}
 
 
 def ablauf(uiapp):
@@ -416,6 +564,7 @@ def ablauf(uiapp):
     def stand_zeigen():
         s = stand(doc)
         f.t_ansicht.Text, f.t_modelle.Text, f.t_sicherung.Text = s["ansicht"], s["modelle"], s["sicherung"]
+        f.t_sicherung.ToolTip = s["sicherung"]
 
     def export(modus):
         ExportFenster(uiapp, modus).zeigen()
@@ -436,6 +585,8 @@ def ablauf(uiapp):
     f.b_unstimmig.Click += lambda s, a: unstimmig()
     f.b_sicherung.Click += lambda s, a: sicherung()
     f.b_zu.Click += lambda s, a: f.schliessen()
+    _info(f)
+    _bild_bei_anzeige(f, "ablauf")
     stand_zeigen()
     f.modal()
     if danach:

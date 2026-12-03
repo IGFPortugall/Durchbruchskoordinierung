@@ -31,7 +31,7 @@ PARAMETER_ID = ("DBK_ID", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c306", "Kennung des D
 PARAMETER_SD = [
     ("DBK_ARC_Freigabe", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c307", "Architektur: Durchbruch freigegeben (leer = noch nicht geprüft)", True, "YESNO"),
     ("DBK_ARC_Kommentar", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c308", "Architektur: Kommentar, Rückfrage oder Grund der Ablehnung", True, "TEXT"),
-    ("DBK_Aenderung", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c309", "Seit der letzten Version: Neu / Geändert (Lage, Größe, Typ) / unverändert", False, "TEXT"),
+    ("DBK_Aenderung", "6a1f4b2c-0d3e-4c5a-9b61-7e2f80a1c309", "Für die Architektur: Neu / Geändert (Lage, Größe, Typ) / Entfällt – leer, wenn nichts zu tun ist", False, "TEXT"),
 ]
 DATEI = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "DBK", "dbk_parameter.txt")
 
@@ -90,14 +90,40 @@ def gruppe_angleichen(doc):
     return n
 
 
+def _kategorien_ergaenzen(doc, namen, kategorien):
+    """Schon gebundene Parameter (namen) zusätzlich an fehlende Kategorien binden. Gibt die Anzahl erweiterter."""
+    ids = dict((eid(k.Id), k) for k in kategorien if k.AllowsBoundParameters)
+    erweitern = []
+    it = doc.ParameterBindings.ForwardIterator()
+    while it.MoveNext():
+        d, b = it.Key, it.Current
+        if d.Name not in namen or not isinstance(b, DB.InstanceBinding):
+            continue
+        da = set(eid(c.Id) for c in b.Categories)
+        fehlt = [k for i, k in ids.items() if i not in da]
+        if fehlt:
+            erweitern.append((d, b, fehlt))
+    for d, b, fehlt in erweitern:
+        cats = doc.Application.Create.NewCategorySet()
+        for c in b.Categories:
+            cats.Insert(c)
+        for k in fehlt:
+            cats.Insert(k)
+        doc.ParameterBindings.ReInsert(d, doc.Application.Create.NewInstanceBinding(cats), PARAMETERGRUPPE)
+    return len(erweitern)
+
+
 def parameter_sicherstellen(doc, kategorien, liste=None):
-    """Legt DBK-Parameter an und bindet sie an die Kategorien der Durchbruchsfamilien – Gruppe „Abhängigkeiten“.
+    """Legt DBK-Parameter an und bindet sie an die gegebenen Kategorien – Gruppe „Abhängigkeiten“. Schon angelegte
+    Parameter werden um fehlende Kategorien erweitert (z. B. Leerrohre im S&D-Modell).
     liste: welche (Standard: die des Viewers, PARAMETER). Muss in einer Transaktion laufen.
     Gibt die Anzahl neu gebundener Parameter zurück."""
     app = doc.Application
+    kategorien = list(kategorien)
     vorhanden = _gebunden(doc)
     liste = PARAMETER if liste is None else liste
     gruppe_angleichen(doc)
+    _kategorien_ergaenzen(doc, set(p[0] for p in liste if p[0] in vorhanden), kategorien)
     if all(p[0] in vorhanden for p in liste):
         return 0
     # Jedes Mal ein neuer Dateiname: Revit merkt sich sonst eine einmal fehlerhaft gelesene Datei

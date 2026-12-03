@@ -1,4 +1,4 @@
-title: S&D-Modell|exportieren
-tooltip: Unsere Durchbrüche zur Architektur bringen. Wahl – „S&D-Modell der Architektur aktualisieren“ (geöffnetes Modell; Vorschau, Sicherung, nur Änderungen; danach dort synchronisieren) oder „Neue Revit-Datei erstellen“ (nur beim ersten Mal).
+title: S&D|aktualisieren
+tooltip: Prüfung der Architektur zu uns holen und unsere Änderungen ins S&D-Modell eintragen – nur die Abweichungen, mit Vorschau und Sicherung. Das S&D-Modell muss in Revit geöffnet sein; danach dort synchronisieren. Ein neues S&D-Modell (nur beim ersten Mal) gibt es im Ablauf.
 author: DBK
 context: doc-project

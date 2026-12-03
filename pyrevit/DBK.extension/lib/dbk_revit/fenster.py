@@ -66,11 +66,19 @@ def besitzer(uiapp):
         return None
 
 
-def datei_speichern(titel, vorschlag, ordner=None):
+def datei_oeffnen(pfad):
+    """Datei mit dem Standardprogramm öffnen (PDF-Betrachter …)."""
+    from System.Diagnostics import Process, ProcessStartInfo
+    p = ProcessStartInfo(pfad)
+    p.UseShellExecute = True
+    Process.Start(p)
+
+
+def datei_speichern(titel, vorschlag, ordner=None, filter="Revit-Projekt (*.rvt)|*.rvt"):
     from Microsoft.Win32 import SaveFileDialog
     d = SaveFileDialog()
     d.Title = titel
-    d.Filter = "Revit-Projekt (*.rvt)|*.rvt"
+    d.Filter = filter
     d.FileName = vorschlag
     if ordner and os.path.isdir(ordner):
         d.InitialDirectory = ordner

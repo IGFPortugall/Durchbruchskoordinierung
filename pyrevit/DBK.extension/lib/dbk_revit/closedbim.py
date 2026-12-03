@@ -3,15 +3,16 @@
 
 Jedes Fachmodell (HLS, ELT, …) hat sein eigenes S&D-Modell; alle nutzen dasselbe Werkzeug.
 
-  1. **S&D exportieren** – Durchbrüche (Allgemeines Modell) einer 3D-Ansicht samt ihren Ebenen in ein eigenes Revit-
-     Projekt kopieren: gleiche interne und gemeinsame Koordinaten, je Ebene ein Grundriss, eine 3D-Ansicht, eine
-     Bauteilliste „S&D Liste“. Parameter: ``DBK_ID`` (UniqueId unseres Originals), ``DBK_ARC_Freigabe`` (Ja/Nein,
-     leer = noch nicht geprüft), ``DBK_ARC_Kommentar``, ``DBK_Aenderung`` (Neu / Geändert … / unverändert).
-  2. **S&D abgleichen** – das S&D-Modell der Architektur ist bei uns verknüpft. Zuordnung über ``DBK_ID`` (sonst Lage),
-     Vergleich von Lage, Größe, Typ und der Prüfwerte; Übernahme von Freigabe und Kommentar in unser Modell.
-  3. **S&D zurückspielen** – Verknüpfung neu laden, alles übernehmen, neu exportieren **in dieselbe Datei** (im
-     ACC-Ordner des Desktop Connectors = nächste Version derselben Datei). Unveränderte behalten die Prüfung der
-     Architektur, geänderte und neue sind markiert.
+  1. **Neues S&D-Modell** (einmalig) – alles Sichtbare einer 3D-Ansicht samt Ebenen in ein eigenes Revit-Projekt
+     kopieren: Durchbrüche (Allgemeines Modell) und weitere Elemente (z. B. Leerrohre). Gleiche interne und gemeinsame
+     Koordinaten, je Ebene ein Grundriss, eine 3D-Ansicht, eine Bauteilliste „S&D Liste“. Parameter: ``DBK_ID``
+     (UniqueId unseres Originals, an allen Elementen), ``DBK_Aenderung`` (Neu / Geändert … / Entfällt – leer, wenn
+     nichts zu tun ist, an allen), ``DBK_ARC_Freigabe`` (Ja/Nein, leer = ungeprüft) und ``DBK_ARC_Kommentar`` (nur
+     Durchbrüche).
+  2. **Unstimmigkeiten** – ein S&D-Modell (verknüpft oder geöffnet) mit unseren Durchbrüchen vergleichen: Zuordnung über
+     ``DBK_ID`` (sonst Lage), Lage, Größe, Typ, Prüfwerte; Freigabe und Kommentar zu uns übernehmen; Bericht als PDF.
+  3. **S&D aktualisieren** – ins geöffnete S&D-Modell nur die Abweichungen eintragen (Durchbrüche und weitere Elemente
+     einzeln), vorher sichern. Synchronisieren = nächste Version in ACC.
 """
 from __future__ import unicode_literals
 
@@ -91,15 +92,121 @@ def ansichten_3d(doc):
                   key=lambda v: v.Name)
 
 
+def _durchbrueche(sammler):
+    """Durchbrüche = Exemplare der Kategorie Allgemeines Modell, ohne verschachtelte Teilfamilien."""
+    return [e for e in sammler.OfCategory(GM).OfClass(DB.FamilyInstance) if e.SuperComponent is None]
+
+
 def sd_in_ansicht(doc, ansicht):
-    """Sichtbare Durchbrüche der Ansicht: Exemplare der Kategorie Allgemeines Modell (ohne Verknüpfungen)."""
-    return [e for e in DB.FilteredElementCollector(doc, ansicht.Id).OfCategory(GM).OfClass(DB.FamilyInstance)]
+    """Sichtbare Durchbrüche der Ansicht (ohne Verknüpfungen)."""
+    return _durchbrueche(DB.FilteredElementCollector(doc, ansicht.Id))
+
+
+# Was außer den Durchbrüchen mitgeht: alle sichtbaren Bauteile (z. B. Leerrohre), aber keine Systeme, Verknüpfungen,
+# Ansichten, Ebenen, Linien, Gruppen, Dämmungen (kommen mit ihrem Rohr) und keine verschachtelten Teile.
+_OHNE_KLASSEN = (DB.RevitLinkInstance, DB.ImportInstance, DB.MEPSystem, DB.AssemblyInstance, DB.InsulationLiningBase,
+                 DB.Level, DB.Grid, DB.View, DB.SpatialElement, DB.CurveElement, DB.Group, DB.ElementType,
+                 DB.SketchPlane, DB.ReferencePlane)
+
+
+def _ist_durchbruch(e):
+    return (isinstance(e, DB.FamilyInstance) and e.SuperComponent is None and e.Category is not None
+            and e.Category.BuiltInCategory == GM)
+
+
+def _bauteil(e):
+    c = e.Category
+    if c is None or c.CategoryType != DB.CategoryType.Model:
+        return False
+    if e.GetType().Name == "Element":           # Achsen, Kameras u. Ä. – keine eigenständigen Bauteile
+        return False
+    if isinstance(e, _OHNE_KLASSEN):
+        return False
+    return not (isinstance(e, DB.FamilyInstance) and e.SuperComponent is not None)
+
+
+def weitere_in_ansicht(doc, ansicht):
+    """Alles andere Sichtbare der Ansicht, das mit ins S&D-Modell geht (z. B. Leerrohre, Dosen)."""
+    return [e for e in DB.FilteredElementCollector(doc, ansicht.Id).WhereElementIsNotElementType()
+            if _bauteil(e) and not _ist_durchbruch(e)]
+
+
+def _weitere_im_sd(d):
+    """Weitere Elemente des S&D-Modells mit Kennung (von uns kopiert) – {DBK_ID: Element}."""
+    erg = {}
+    for e in DB.FilteredElementCollector(d).WhereElementIsNotElementType():
+        if _bauteil(e) and not _ist_durchbruch(e):
+            i = _text(e, ID_GUID)
+            if i:
+                erg[i] = e
+    return erg
+
+
+def _typname(e):
+    t = e.Document.GetElement(e.GetTypeId())
+    if t is None:
+        return ""
+    try:
+        name = DB.Element.Name.__get__(t)       # t.Name ist bei Typen in IronPython mehrdeutig
+    except Exception:
+        p = t.get_Parameter(DB.BuiltInParameter.ALL_MODEL_TYPE_NAME)
+        name = p.AsString() if p else ""
+    return "%s : %s" % (getattr(t, "FamilyName", "") or "", name)
 
 
 def _schluessel(e):
-    """Lage + Typ – findet nach dem Kopieren zu jedem Original seine Kopie (gleiche interne Koordinaten)."""
-    p = e.Location.Point if isinstance(e.Location, DB.LocationPoint) else e.get_BoundingBox(None).Min
-    return (e.Symbol.FamilyName, e.Name, int(round(p.X * FUSS_MM)), int(round(p.Y * FUSS_MM)), int(round(p.Z * FUSS_MM)))
+    """Typ + Lage – findet nach dem Kopieren zu jedem Original seine Kopie (gleiche interne Koordinaten)."""
+    if isinstance(e, DB.FamilyInstance) and isinstance(e.Location, DB.LocationPoint):
+        p = e.Location.Point
+        return (e.Symbol.FamilyName, e.Name, int(round(p.X * FUSS_MM)), int(round(p.Y * FUSS_MM)),
+                int(round(p.Z * FUSS_MM)))
+    bb = e.get_BoundingBox(None)
+    punkte = (bb.Min, bb.Max) if bb is not None else ()
+    return (_typname(e), "") + tuple(int(round(c * FUSS_MM)) for p in punkte for c in (p.X, p.Y, p.Z))
+
+
+def _zuordnen(originale, kopien, toleranz_mm=2):
+    """[(Original, Kopie)] – gleicher Typ, gleiche Lage (Kopie mit Transform.Identity). Deckungsgleiche der Reihe nach;
+    was durch Rundung knapp danebenliegt, über eine kleine Toleranz."""
+    offen = {}
+    for o in originale:
+        offen.setdefault(_schluessel(o), []).append(o)
+    paare, rest = [], []
+    for k in kopien:
+        liste = offen.get(_schluessel(k))
+        if liste:
+            paare.append((liste.pop(0), k))
+        else:
+            rest.append(k)
+    if rest:
+        uebrig = [(s, o) for s, liste in offen.items() for o in liste]
+        for k in rest:
+            sk = _schluessel(k)
+            for j, (so, o) in enumerate(uebrig):
+                if (len(so) == len(sk) and so[:2] == sk[:2]
+                        and all(abs(a - b) <= toleranz_mm for a, b in zip(so[2:], sk[2:]))):
+                    paare.append((o, k))
+                    del uebrig[j]
+                    break
+    return paare
+
+
+def _ids_kopieren(doc, ids, ziel, opt):
+    """CopyElements; klappt es nicht in einem Rutsch (z. B. Wirt fehlt), einzeln. Gibt (neue IDs, nicht kopierte)."""
+    if not ids:
+        return [], []
+    try:
+        return list(DB.ElementTransformUtils.CopyElements(doc, List[DB.ElementId](ids), ziel,
+                                                          DB.Transform.Identity, opt)), []
+    except Exception:
+        if len(ids) == 1:
+            return [], list(ids)
+    neu, fehl = [], []
+    for i in ids:
+        n, f = _ids_kopieren(doc, [i], ziel, opt)
+        neu += n
+        fehl += f
+    return neu, fehl
 
 
 def nummer(e):
@@ -124,23 +231,63 @@ def _text(e, guid):
     return (p.AsString() or "").strip() if p is not None and p.HasValue else ""
 
 
-def freigabe(e):
-    """True = freigegeben, False = nicht freigegeben, None = noch nicht geprüft (Ja/Nein leer)."""
+def freigabe(e, alt_lesen=True):
+    """True = freigegeben, False = nicht freigegeben, None = noch nicht geprüft (Ja/Nein leer).
+
+    alt_lesen: fehlt DBK_ARC_Freigabe, den Text aus der ersten Fassung (DBK_Status) lesen – nur im S&D-Modell;
+    in unserem Modell zählt allein DBK_ARC_Freigabe (sonst gilt dort „schon übernommen“, obwohl der Parameter fehlt)."""
     if e is None:
         return None
     p = e.get_Parameter(FREIGABE_GUID)
-    if p is not None:
-        return (p.AsInteger() == 1) if p.HasValue else None
-    alt = _text(e, ALT_STATUS_GUID).lower()            # erste Fassung: Text in DBK_Status
+    if p is not None and p.HasValue:
+        return p.AsInteger() == 1
+    alt = _text(e, ALT_STATUS_GUID).lower() if alt_lesen else ""   # Übergang: erste Fassung, bis entfernt
     if not alt:
         return None
     return "frei" in alt and "nicht" not in alt
 
 
-def kommentar(e):
+def kommentar(e, alt_lesen=True):
     if e is None:
         return ""
-    return _text(e, KOMMENTAR_GUID) if e.get_Parameter(KOMMENTAR_GUID) is not None else _text(e, ALT_KOMMENTAR_GUID)
+    return _text(e, KOMMENTAR_GUID) or (_text(e, ALT_KOMMENTAR_GUID) if alt_lesen else "")
+
+
+ALTE_PARAMETER = set(p[0] for p in rueckfluss.PARAMETER)    # im S&D-Modell überflüssig (Viewer bzw. erste Fassung)
+
+
+def alte_parameter(d):
+    """Welche alten DBK-Parameter (DBK_Status, DBK_Kommentar …) sind im S&D-Modell noch angelegt?"""
+    return sorted(n for n in rueckfluss._gebunden(d) if n in ALTE_PARAMETER)
+
+
+def alte_parameter_entfernen(d):
+    """Alte DBK-Parameter aus dem S&D-Modell entfernen – erst nachdem ihre Werte übernommen sind. In einer Transaktion."""
+    weg = []
+    it = d.ParameterBindings.ForwardIterator()
+    while it.MoveNext():
+        if it.Key.Name in ALTE_PARAMETER:
+            weg.append(it.Key)
+    for defi in weg:
+        d.ParameterBindings.Remove(defi)
+    return [x.Name for x in weg]
+
+
+def parameter_fehlen(doc):
+    """Welche Parameter für die Prüfung der Architektur fehlen in unserem Modell? (Namen)"""
+    vorhanden = rueckfluss._gebunden(doc)
+    return [p[0] for p in PARAM_UNS if p[0] not in vorhanden]
+
+
+def parameter_anlegen(doc):
+    """DBK_ARC_Freigabe und DBK_ARC_Kommentar in unserem Modell anlegen (Gruppe „Abhängigkeiten“). Gibt die Anzahl."""
+    if not parameter_fehlen(doc):
+        return 0
+    with _transaktion(doc, "DBK: Parameter für die Prüfung der Architektur") as t:
+        t.Start()
+        n = rueckfluss.parameter_sicherstellen(doc, [doc.Settings.Categories.get_Item(GM)], PARAM_UNS)
+        t.Commit()
+    return n
 
 
 def ja_nein(w):
@@ -150,36 +297,42 @@ def ja_nein(w):
 # ------------------------------------------------------------------ Welches S&D-Modell?
 
 def _sd_ids(d):
-    ids = [_text(e, ID_GUID) for e in DB.FilteredElementCollector(d).OfCategory(GM).OfClass(DB.FamilyInstance)]
+    ids = [_text(e, ID_GUID) for e in _durchbrueche(DB.FilteredElementCollector(d))]
     return [i for i in ids if i]
 
 
 def sd_quellen(doc, unsere=None, nur_geoeffnet=False):
-    """S&D-Modelle mit Durchbrüchen (DBK_ID): geöffnete Modelle und geladene Verknüpfungen.
+    """Alle geöffneten Modelle und geladenen Verknüpfungen – zum Auswählen, welches geprüft wird.
 
-    [(Bezeichnung, Dokument, geöffnet?, Anzahl, davon aus diesem Modell)] – jedes Fachmodell hat sein eigenes
-    S&D-Modell; „davon aus diesem Modell“ zeigt, welches zu uns gehört. Ein geöffnetes Modell ist in Revit als
-    Verknüpfung ausgeladen – deshalb beides."""
+    [(Bezeichnung, Dokument, geöffnet?, Durchbrüche mit DBK_ID, davon aus diesem Modell)]. Oben stehen die S&D-Modelle,
+    die zu unseren Durchbrüchen passen; Modelle ohne DBK_ID (z. B. das Architekturmodell) kommen danach. Ein
+    geöffnetes Modell ist in Revit als Verknüpfung ausgeladen – deshalb beides."""
     uids = set(e.UniqueId for e in (unsere or []))
     ergebnis, gesehen = [], set()
     for d in doc.Application.Documents:
         if d.IsLinked or d.IsFamilyDocument or d.Equals(doc):
             continue
         ids = _sd_ids(d)
-        if ids:
-            gesehen.add(d.Title)
-            ergebnis.append(("%s  (geöffnet)" % d.Title, d, True, len(ids), sum(1 for i in ids if i in uids)))
+        gesehen.add(d.Title)
+        ergebnis.append(("%s  (geöffnet)" % d.Title, d, True, len(ids), sum(1 for i in ids if i in uids)))
     if not nur_geoeffnet:
         for li in DB.FilteredElementCollector(doc).OfClass(DB.RevitLinkInstance):
             ld = li.GetLinkDocument()
             if ld is None or ld.Title in gesehen:
                 continue
             ids = _sd_ids(ld)
-            if ids:
-                gesehen.add(ld.Title)
-                ergebnis.append(("%s  (Verknüpfung)" % ld.Title, ld, False, len(ids), sum(1 for i in ids if i in uids)))
-    ergebnis.sort(key=lambda x: (-x[4], not x[2]))
+            gesehen.add(ld.Title)
+            ergebnis.append(("%s  (Verknüpfung)" % ld.Title, ld, False, len(ids), sum(1 for i in ids if i in uids)))
+    ergebnis.sort(key=lambda x: (-x[4], -x[3], not x[2], x[0].lower()))
     return ergebnis
+
+
+def quelle_text(q):
+    """Kurzer Eintrag für die Auswahlliste."""
+    b, _, _, n, t = q
+    if not n:
+        return "%s  ·  kein S&D-Modell" % b
+    return "%s  ·  %d Durchbrüche, %d von uns" % (b, n, t)
 
 
 # ------------------------------------------------------------------ 1. Export
@@ -210,20 +363,26 @@ def _liste_anlegen(neu):
         d.AddField(felder[k])
 
 
-def exportieren(doc, ansicht, pfad, melden=lambda t: None, werte=None):
+SCHRITTE_NEU = ["Neues Projekt anlegen", "Durchbrüche, weitere Elemente und Ebenen kopieren", "Kennung, Ansichten, Bauteilliste",
+                "Speichern"]
+
+
+def exportieren(doc, ansicht, pfad, melden=lambda i: None, werte=None):
     """Durchbrüche der 3D-Ansicht in ein neues Revit-Projekt kopieren und unter ``pfad`` speichern.
+    melden(i): Schritt i aus SCHRITTE_NEU beginnt.
 
     werte: {UniqueId unseres Durchbruchs: {"freigabe": True/False/None, "kommentar", "aenderung"}} – beim Zurückspielen.
     Ist ``pfad`` schon vorhanden (z. B. verknüpft), wird die Datei ersetzt – im ACC-Ordner = nächste Version."""
     app = doc.Application
     quellen = sd_in_ansicht(doc, ansicht)
+    weitere = weitere_in_ansicht(doc, ansicht)
     if not quellen:
         raise ValueError("In der Ansicht „%s“ ist kein Durchbruch (Allgemeines Modell) sichtbar." % ansicht.Name)
     ebenen = {}
-    for e in quellen:
+    for e in quellen + weitere:
         for i in ebenen_von(e):
             ebenen[eid(i)] = i
-    melden("Neues Projekt …")
+    melden(0)
     neu = app.NewProjectDocument(DB.UnitSystem.Metric)          # leer: nur unsere Durchbrüche
     if not _hat_ansichtstypen(neu):
         neu.Close(False)
@@ -234,33 +393,27 @@ def exportieren(doc, ansicht, pfad, melden=lambda t: None, werte=None):
         with _transaktion(neu, "DBK: Parameter und Koordinaten") as t:
             t.Start()
             rueckfluss.parameter_sicherstellen(neu, [neu.Settings.Categories.get_Item(GM)], PARAM_EXPORT)
+            _weitere_binden(neu, doc, weitere)
             # Gemeinsame Koordinaten wie im Fachmodell – Verknüpfen „Gemeinsame Koordinaten“ passt dann auch
             neu.ActiveProjectLocation.SetProjectPosition(DB.XYZ.Zero, doc.ActiveProjectLocation.GetProjectPosition(DB.XYZ.Zero))
             t.Commit()
-        melden("%d Durchbrüche und %d Ebenen kopieren …" % (len(quellen), len(ebenen)))
-        ids = List[DB.ElementId](list(ebenen.values()) + [e.Id for e in quellen])
+        melden(1)
         opt = DB.CopyPasteOptions()
         opt.SetDuplicateTypeNamesHandler(_Typen())
         with _transaktion(neu, "DBK: S&D kopieren") as t:
             t.Start()
-            kopiert = DB.ElementTransformUtils.CopyElements(doc, ids, neu, DB.Transform.Identity, opt)
+            kopiert, fehl = _ids_kopieren(doc, list(ebenen.values()) + [e.Id for e in quellen + weitere], neu, opt)
             t.Commit()
         kopien = [neu.GetElement(i) for i in kopiert]
         neue_ebenen = [k for k in kopien if isinstance(k, DB.Level)]
-        original = {}
-        for e in quellen:                       # deckungsgleiche Durchbrüche: der Reihe nach zuordnen
-            original.setdefault(_schluessel(e), []).append(e)
-        melden("Kennung, Prüfwerte, Ansichten …")
+        melden(2)
         with _transaktion(neu, "DBK: Kennung, Ansichten") as t:
             t.Start()
+            for o, k in _zuordnen(weitere, [k for k in kopien if k is not None and not _ist_durchbruch(k)]):
+                _setzen(k, ID_GUID, o.UniqueId)
             zugeordnet = 0
-            for k in kopien:
-                if not isinstance(k, DB.FamilyInstance):
-                    continue
-                liste = original.get(_schluessel(k)) or []
-                if not liste:
-                    continue
-                uid = liste.pop(0).UniqueId
+            for o, k in _zuordnen(quellen, [k for k in kopien if k is not None and _ist_durchbruch(k)]):
+                uid = o.UniqueId
                 k.get_Parameter(ID_GUID).Set(uid)
                 zugeordnet += 1
                 w = (werte or {}).get(uid) or {"aenderung": "Neu"}
@@ -294,7 +447,7 @@ def exportieren(doc, ansicht, pfad, melden=lambda t: None, werte=None):
             except Exception:
                 pass                            # Liste ist Zugabe – Export nicht daran scheitern lassen
             t.Commit()
-        melden("Speichern …")
+        melden(3)
         so = DB.SaveAsOptions()
         so.OverwriteExistingFile = True
         neu.SaveAs(tmp, so)
@@ -306,7 +459,25 @@ def exportieren(doc, ansicht, pfad, melden=lambda t: None, werte=None):
     finally:
         shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
     _merker(doc, {"ansicht": ansicht.Name, "datei": pfad, "zeit": time.strftime("%d.%m.%Y %H:%M"), "anzahl": len(quellen)})
-    return {"anzahl": len(quellen), "zugeordnet": zugeordnet, "ebenen": len(neue_ebenen), "pfad": pfad}
+    melden(len(SCHRITTE_NEU))
+    return {"anzahl": len(quellen), "zugeordnet": zugeordnet, "ebenen": len(neue_ebenen), "pfad": pfad,
+            "weitere": len(weitere), "nicht_kopiert": len(fehl)}
+
+
+def _weitere_binden(ziel, quelle, weitere):
+    """DBK_ID und DBK_Aenderung auch an die Kategorien der weiteren Elemente binden (Leerrohre …). In einer Transaktion."""
+    if not weitere:
+        return
+    kat = {}
+    for e in weitere:
+        try:
+            c = ziel.Settings.Categories.get_Item(e.Category.BuiltInCategory)
+        except Exception:
+            c = None                            # eigene Kategorie ohne Gegenstück – ohne Kennung kopiert
+        if c is not None:
+            kat[eid(c.Id)] = c
+    kat[eid(ziel.Settings.Categories.get_Item(GM).Id)] = ziel.Settings.Categories.get_Item(GM)
+    rueckfluss.parameter_sicherstellen(ziel, kat.values(), [rueckfluss.PARAMETER_ID, rueckfluss.PARAMETER_SD[2]])
 
 
 # ------------------------------------------------------------------ 2. Abgleich
@@ -319,6 +490,50 @@ def _mitte_groesse(e):
     mitte = [(a + b) / 2.0 * FUSS_MM for a, b in ((lo.X, hi.X), (lo.Y, hi.Y), (lo.Z, hi.Z))]
     groesse = [(b - a) * FUSS_MM for a, b in ((lo.X, hi.X), (lo.Y, hi.Y), (lo.Z, hi.Z))]
     return mitte, groesse
+
+
+def _vergleich(unser, arc, toleranz_mm):
+    """Lage, Größe (Umgrenzung) und Typ vergleichen. Gibt (Abweichungen, Δ Lage, Δ Größe) – Texte in mm."""
+    m1, g1 = _mitte_groesse(unser)
+    m2, g2 = _mitte_groesse(arc)
+    dl = max(abs(a - b) for a, b in zip(m1, m2)) if m1 and m2 else None
+    dg = max(abs(a - b) for a, b in zip(g1, g2)) if g1 and g2 else None
+    d_lage = "%d" % round(dl) if dl is not None else "?"
+    d_groesse = "%d" % round(dg) if dg is not None else "?"
+    teile = []
+    if dl is None or dl > toleranz_mm:
+        teile.append("Lage %s mm" % d_lage)
+    if dg is None or dg > toleranz_mm:
+        teile.append("Größe %s mm" % d_groesse)
+    if _typname(unser) != _typname(arc):
+        teile.append("Typ")
+    return teile, d_lage, d_groesse
+
+
+class Weiteres(object):
+    """Ein weiteres Element (z. B. Leerrohr) im Abgleich – nur Lage, Größe, Typ; keine Prüfung durch die Architektur."""
+
+    def __init__(self, unser, arc, toleranz_mm=10):
+        self.unser, self.arc = unser, arc
+        e = unser if unser is not None else arc
+        self.kategorie = e.Category.Name if e.Category is not None else "?"
+        self.nummer = "%s %s" % (self.kategorie, eid(e.Id))
+        self.teile = []
+        if unser is not None and arc is not None:
+            self.teile = _vergleich(unser, arc, toleranz_mm)[0]
+        self.geometrie_ok = unser is not None and arc is not None and not self.teile
+        self.aenderung = "Geändert: " + ", ".join(self.teile) if self.teile else ""
+
+
+def weitere_abgleichen(ziel, weitere, toleranz_mm=10):
+    """Weitere Elemente unserer Ansicht gegen die mit Kennung im S&D-Modell. Elemente ohne Kennung bleiben unberührt."""
+    im_sd = _weitere_im_sd(ziel)
+    zeilen = []
+    for u in weitere:
+        zeilen.append(Weiteres(u, im_sd.pop(u.UniqueId, None), toleranz_mm))
+    for a in im_sd.values():
+        zeilen.append(Weiteres(None, a, toleranz_mm))
+    return zeilen
 
 
 class Zeile(object):
@@ -334,18 +549,7 @@ class Zeile(object):
         self.aenderung = "Neu"
         teile = []
         if unser is not None and arc is not None:
-            m1, g1 = _mitte_groesse(unser)
-            m2, g2 = _mitte_groesse(arc)
-            dl = max(abs(a - b) for a, b in zip(m1, m2)) if m1 and m2 else None
-            dg = max(abs(a - b) for a, b in zip(g1, g2)) if g1 and g2 else None
-            self.d_lage = "%d" % round(dl) if dl is not None else "?"
-            self.d_groesse = "%d" % round(dg) if dg is not None else "?"
-            if dl is None or dl > toleranz_mm:
-                teile.append("Lage %s mm" % self.d_lage)
-            if dg is None or dg > toleranz_mm:
-                teile.append("Größe %s mm" % self.d_groesse)
-            if (unser.Symbol.FamilyName, unser.Name) != (arc.Symbol.FamilyName, arc.Name):
-                teile.append("Typ")
+            teile, self.d_lage, self.d_groesse = _vergleich(unser, arc, toleranz_mm)
             self.geometrie_ok = not teile
             self.aenderung = "unverändert" if self.geometrie_ok else "Geändert: " + ", ".join(teile)
         self.teile = teile
@@ -353,7 +557,7 @@ class Zeile(object):
 
     def aktualisieren(self):
         """Prüfwerte bei uns neu lesen und das Ergebnis bilden."""
-        self.freigabe_uns, self.kommentar_uns = freigabe(self.unser), kommentar(self.unser)
+        self.freigabe_uns, self.kommentar_uns = freigabe(self.unser, False), kommentar(self.unser, False)
         self.f_arc, self.f_uns = ja_nein(self.freigabe_arc), ja_nein(self.freigabe_uns)
         neu = []
         if self.unser is not None and self.arc is not None:
@@ -382,7 +586,7 @@ def abgleichen(doc, ld, unsere, toleranz_mm=10, fang_mm=50):
     """Zeilen für alle unsere S&D (``unsere``) und alle Durchbrüche des S&D-Modells ``ld`` (geöffnet oder verknüpft).
 
     Verglichen wird in internen Koordinaten – das S&D-Modell hat dieselben wie unser Modell."""
-    arc = [e for e in DB.FilteredElementCollector(ld).OfCategory(GM).OfClass(DB.FamilyInstance)]
+    arc = _durchbrueche(DB.FilteredElementCollector(ld))
     nach_id = dict((_text(e, ID_GUID), e) for e in arc if _text(e, ID_GUID))
     zeilen, benutzt, ohne = [], set(), []
     for u in unsere:
@@ -427,6 +631,7 @@ def _zu_uebernehmen(z, mit_freigabe=True, mit_kommentar=True, nur_geometrie_ok=F
 def uebernehmen(doc, zeilen, mit_freigabe=True, mit_kommentar=True, nur_geometrie_ok=False):
     """Freigabe/Kommentar der Architektur an unsere Durchbrüche schreiben – nur wo sich etwas ändert; nur diese
     werden ausgecheckt (Kollegen bleiben ungestört). Gibt (geändert, ohne Änderung, gesperrt)."""
+    parameter_anlegen(doc)                      # Parameter immer anlegen – auch wenn gerade nichts zu übernehmen ist
     plan = [(z, _zu_uebernehmen(z, mit_freigabe, mit_kommentar, nur_geometrie_ok)) for z in zeilen]
     aendern = [(z, w) for z, w in plan if w]
     ohne = sum(1 for z, w in plan if not w and z.unser is not None and z.arc is not None)
@@ -497,10 +702,10 @@ def _setzen(e, guid, wert):
 
 
 def _kopieren(doc, quellen, ziel):
-    """Unsere Durchbrüche ins S&D-Modell kopieren (gleiche Lage), Ebenen nach Namen zuordnen.
-    In einer Transaktion auf ``ziel`` aufrufen. Gibt {UniqueId des Originals: Kopie}."""
+    """Unsere Elemente (Durchbrüche und weitere) ins S&D-Modell kopieren (gleiche Lage), Ebenen nach Namen zuordnen.
+    In einer Transaktion auf ``ziel`` aufrufen. Gibt ({UniqueId des Originals: Kopie}, Anzahl nicht kopierbarer)."""
     if not quellen:
-        return {}
+        return {}, 0
     ebenen = dict((l.Name, l) for l in DB.FilteredElementCollector(ziel).OfClass(DB.Level))
     fehlend = {}
     for e in quellen:                          # Ebenen, die das S&D-Modell noch nicht hat, mitbringen
@@ -511,23 +716,15 @@ def _kopieren(doc, quellen, ziel):
     opt = DB.CopyPasteOptions()
     opt.SetDuplicateTypeNamesHandler(_Typen())
     if fehlend:
-        DB.ElementTransformUtils.CopyElements(doc, List[DB.ElementId](list(fehlend.values())), ziel,
-                                              DB.Transform.Identity, opt)
+        _ids_kopieren(doc, list(fehlend.values()), ziel, opt)
         ebenen = dict((l.Name, l) for l in DB.FilteredElementCollector(ziel).OfClass(DB.Level))
-    kopiert = DB.ElementTransformUtils.CopyElements(doc, List[DB.ElementId]([e.Id for e in quellen]), ziel,
-                                                    DB.Transform.Identity, opt)
-    original = {}
-    for e in quellen:
-        original.setdefault(_schluessel(e), []).append(e)
+    kopiert, fehl = _ids_kopieren(doc, [e.Id for e in quellen], ziel, opt)
+    kopien = [ziel.GetElement(i) for i in kopiert]
+    paare = (_zuordnen([e for e in quellen if _ist_durchbruch(e)], [k for k in kopien if k and _ist_durchbruch(k)]) +
+             _zuordnen([e for e in quellen if not _ist_durchbruch(e)],
+                       [k for k in kopien if k and _bauteil(k) and not _ist_durchbruch(k)]))
     ergebnis = {}
-    for i in kopiert:
-        k = ziel.GetElement(i)
-        if not isinstance(k, DB.FamilyInstance):
-            continue
-        liste = original.get(_schluessel(k)) or []
-        if not liste:
-            continue
-        o = liste.pop(0)
+    for o, k in paare:
         # Ebenen-Parameter auf die gleichnamigen Ebenen des S&D-Modells setzen, Lage danach prüfen
         for p in o.Parameters:
             if p.StorageType != DB.StorageType.ElementId or not p.HasValue:
@@ -543,30 +740,38 @@ def _kopieren(doc, quellen, ziel):
                     pk.Set(ebenen[l.Name].Id)
                 except Exception:
                     pass
-        if isinstance(o.Location, DB.LocationPoint) and isinstance(k.Location, DB.LocationPoint):
-            ziel.Regenerate()
-            versatz = o.Location.Point - k.Location.Point
-            if versatz.GetLength() > 1e-6:
-                DB.ElementTransformUtils.MoveElement(ziel, k.Id, versatz)
         ergebnis[o.UniqueId] = k
-    return ergebnis
+    ziel.Regenerate()                           # einmal für alle – dann Versatz durch den Ebenenwechsel ausgleichen
+    for o, k in paare:
+        if isinstance(o.Location, DB.LocationPoint) and isinstance(k.Location, DB.LocationPoint):
+            versatz = o.Location.Point - k.Location.Point
+        else:
+            b1, b2 = o.get_BoundingBox(None), k.get_BoundingBox(None)
+            versatz = (b1.Min - b2.Min) if b1 is not None and b2 is not None else DB.XYZ.Zero
+        if versatz.GetLength() > 1e-6:
+            try:
+                DB.ElementTransformUtils.MoveElement(ziel, k.Id, versatz)
+            except Exception:
+                pass
+    return ergebnis, len(fehl)
 
 
 def _nachziehen(z):
     """Unveränderter Durchbruch: nur, was im S&D-Modell wirklich fehlt (sonst bleibt er unangetastet). {GUID: Wert}
 
     - Freigabe/Kommentar aus der ersten Fassung (Text in DBK_Status/DBK_Kommentar) in die neuen Parameter
-    - Hinweis „Neu“/„Geändert …“ auf „unverändert“, sobald die Architektur ihn geprüft hat"""
+    - Hinweis „Neu“/„Geändert …“ leeren, sobald die Architektur ihn geprüft hat"""
     a = z.arc
     werte = {}
     p = a.get_Parameter(FREIGABE_GUID)
     if z.freigabe_arc is not None and (p is None or not p.HasValue):
-        werte[FREIGABE_GUID] = bool(z.freigabe_arc)
-    if z.kommentar_arc and a.get_Parameter(KOMMENTAR_GUID) is None:
+        werte[FREIGABE_GUID] = bool(z.freigabe_arc)          # aus der ersten Fassung übernehmen
+    if z.kommentar_arc and not _text(a, KOMMENTAR_GUID):
         werte[KOMMENTAR_GUID] = z.kommentar_arc
     aend = _text(a, AENDERUNG_GUID)
-    if aend and aend != "unverändert" and not aend.startswith("Entfällt") and z.freigabe_arc is not None:
-        werte[AENDERUNG_GUID] = "unverändert"
+    # DBK_Aenderung nur, solange es etwas zu tun gibt: geprüft (oder alter Wert „unverändert“) → leeren
+    if aend and not aend.startswith("Entfällt") and (z.freigabe_arc is not None or aend == "unverändert"):
+        werte[AENDERUNG_GUID] = ""
     return werte
 
 
@@ -583,93 +788,143 @@ def planen(doc, ziel, ansicht, toleranz_mm=10):
         "nachziehen": [(z, _nachziehen(z)) for z in unv if _nachziehen(z)],
         "unveraendert": len(unv),
     }
+    # Weitere Elemente (Leerrohre …): einzeln abgleichen; Hinweis „Neu/Geändert“ gilt eine Runde, dann wird er geleert
+    wz = weitere_abgleichen(ziel, weitere_in_ansicht(doc, ansicht), toleranz_mm)
+    plan["w_geaendert"] = [z for z in wz if z.unser is not None and z.arc is not None and not z.geometrie_ok]
+    plan["w_neu"] = [z for z in wz if z.arc is None]
+    plan["w_weg"] = [z for z in wz if z.unser is None]
+    w_unv = [z for z in wz if z.geometrie_ok]
+    plan["w_nachziehen"] = [z for z in w_unv if _text(z.arc, AENDERUNG_GUID)
+                            and not _text(z.arc, AENDERUNG_GUID).startswith("Entfällt")]
+    plan["w_unveraendert"] = len(w_unv)
     plan["gruppe"] = rueckfluss.gruppe_falsch(doc) + rueckfluss.gruppe_falsch(ziel)    # Parameter nach „Abhängigkeiten“
-    plan["sd_aenderungen"] = len(plan["geaendert"]) + len(plan["neu"]) + len(plan["weg"]) + len(plan["nachziehen"])
-    plan["nichts"] = not plan["sd_aenderungen"] and not plan["uebernehmen"] and not plan["gruppe"]
+    plan["param_fehlen"] = parameter_fehlen(doc)                                      # in unserem Modell anlegen
+    plan["alte_parameter"] = alte_parameter(ziel)                                     # im S&D-Modell entfernen
+    plan["w_aenderungen"] = sum(len(plan[k]) for k in ("w_geaendert", "w_neu", "w_weg", "w_nachziehen"))
+    plan["sd_aenderungen"] = (len(plan["geaendert"]) + len(plan["neu"]) + len(plan["weg"]) + len(plan["nachziehen"])
+                              + plan["w_aenderungen"])
+    plan["nichts"] = not (plan["sd_aenderungen"] or plan["uebernehmen"] or plan["gruppe"] or plan["param_fehlen"]
+                          or plan["alte_parameter"])
     return plan
 
 
-def plan_text(plan):
+def plan_kacheln(plan):
+    """[(Zahl, Bezeichnung)] für die Vorschau."""
+    return [(len(plan["uebernehmen"]), "zu uns"), (len(plan["geaendert"]), "ersetzen"), (len(plan["neu"]), "neu"),
+            (len(plan["weg"]), "entfällt"), (plan["unveraendert"], "unverändert")]
+
+
+def plan_details(plan):
+    """Kurze Zusatzzeilen zur Vorschau – nur, was vorkommt."""
     def nr(liste):
-        n = [z.nummer for z in liste][:12]
-        return (" (" + ", ".join(n) + (" …" if len(liste) > 12 else "") + ")") if n else ""
-    return ("In unser Modell übernehmen (Freigabe/Kommentar der Architektur): %d%s\n\n"
-            "Im S&D-Modell „%s“:\n"
-            "  %d geändert – werden ersetzt, „bitte erneut prüfen“%s\n"
-            "  %d neu – werden hinzugefügt%s\n"
-            "  %d fehlen bei uns – „Entfällt“ (bzw. gelöscht, wenn schon „Entfällt“)%s\n"
-            "  %d Werte nachtragen (Freigabe aus der ersten Fassung, geprüfte Hinweise zurücksetzen)\n"
-            "  %d bleiben unangetastet%s"
-            % (len(plan["uebernehmen"]), nr(plan["uebernehmen"]), plan["ziel"].Title,
-               len(plan["geaendert"]), nr(plan["geaendert"]), len(plan["neu"]), nr(plan["neu"]),
-               len(plan["weg"]), nr(plan["weg"]), len(plan["nachziehen"]),
-               plan["unveraendert"] - len(plan["nachziehen"]),
-               ("\n\n%d DBK-Parameter werden in die Gruppe „Abhängigkeiten“ verschoben." % plan["gruppe"])
-               if plan["gruppe"] else ""))
+        n = [z.nummer for z in liste][:10]
+        return ", ".join(n) + (" …" if len(liste) > 10 else "")
+    zeilen = []
+    for k, text in (("uebernehmen", "Zu uns"), ("geaendert", "Ersetzen"), ("neu", "Neu"), ("weg", "Entfällt")):
+        if plan[k]:
+            zeilen.append("%s: %s" % (text, nr(plan[k])))
+    if plan["w_aenderungen"]:
+        zeilen.append("Weitere Elemente: %d geändert · %d neu · %d entfällt · %d Hinweise leeren" % (
+            len(plan["w_geaendert"]), len(plan["w_neu"]), len(plan["w_weg"]), len(plan["w_nachziehen"])))
+    if plan["nachziehen"]:
+        zeilen.append("Werte nachtragen bzw. Hinweise leeren: %d" % len(plan["nachziehen"]))
+    if plan["param_fehlen"]:
+        zeilen.append("Bei uns anlegen: %s" % ", ".join(plan["param_fehlen"]))
+    if plan["alte_parameter"]:
+        zeilen.append("Alte Parameter entfernen: %s" % ", ".join(plan["alte_parameter"]))
+    if plan["gruppe"]:
+        zeilen.append("%d Parameter nach „Abhängigkeiten“" % plan["gruppe"])
+    return "\n".join(zeilen)
 
 
-def ausfuehren(doc, plan, sicherung_basis, melden=lambda t: None):
-    """Plan umsetzen: erst Sicherung des S&D-Modells (Excel, JSON, PDF), dann übernehmen, dann nur die Änderungen
-    im S&D-Modell. Speichern bzw. Synchronisieren macht der Benutzer selbst – so entsteht in ACC die nächste Version."""
+SCHRITTE_AKTUALISIEREN = ["S&D-Modell sichern (Excel, JSON)", "Prüfung der Architektur zu uns übernehmen",
+                          "Parameter angleichen", "Betroffene Elemente im S&D-Modell auschecken",
+                          "S&D-Modell: ersetzen, ergänzen, „Entfällt“ markieren"]
+
+
+def ausfuehren(doc, plan, sicherung_basis, melden=lambda i: None):
+    """Plan umsetzen: erst Sicherung des S&D-Modells (Excel, JSON), dann übernehmen, dann nur die Änderungen im
+    S&D-Modell. melden(i): Schritt i aus SCHRITTE_AKTUALISIEREN beginnt.
+    Speichern bzw. Synchronisieren macht der Benutzer selbst – so entsteht in ACC die nächste Version."""
     from . import sicherung
     ziel = plan["ziel"]
     if ziel.IsReadOnly:
         raise ValueError("„%s“ ist schreibgeschützt geöffnet." % ziel.Title)
-    melden("Sicherung des S&D-Modells (Excel, JSON, PDF) …")
-    ordner, n, pdf_fehler = sicherung.sichern(ziel, sicherung_basis)
-    erg = {"sicherung": ordner, "gesichert": n, "pdf_fehler": pdf_fehler, "unveraendert": plan["unveraendert"],
+    melden(0)
+    ordner, n = sicherung.sichern(ziel, sicherung_basis)
+    erg = {"sicherung": ordner, "gesichert": n, "unveraendert": plan["unveraendert"],
            "geaendert": 0, "neu": 0, "entfaellt": 0, "geloescht": 0, "nachgezogen": 0, "gesperrt": {}}
-    melden("Prüfung der Architektur in unser Modell übernehmen …")
+    melden(1)
     erg["uebernommen"], _, erg["gesperrt_uns"] = uebernehmen(doc, plan["zeilen"], True, True, False)
+    melden(2)
     for d in (doc, ziel):                       # DBK-Parameter in „Abhängigkeiten“
         if rueckfluss.gruppe_falsch(d):
             with _transaktion(d, "DBK: Parameter nach Abhängigkeiten") as t:
                 t.Start()
                 rueckfluss.gruppe_angleichen(d)
                 t.Commit()
-    if not plan["sd_aenderungen"]:
+    erg["alte_entfernt"] = []
+    if not plan["sd_aenderungen"] and not plan["alte_parameter"]:
+        melden(len(SCHRITTE_AKTUALISIEREN))
         return erg
-    betroffen = ([z.arc.Id for z in plan["geaendert"] + plan["weg"]] + [z.arc.Id for z, _ in plan["nachziehen"]])
-    melden("S&D-Modell: betroffene Elemente auschecken …")
-    frei, gesperrt = _bearbeitbar(ziel, betroffen)
-    erg["gesperrt"] = dict((z.nummer, gesperrt[eid(z.arc.Id)])
-                           for z in plan["geaendert"] + plan["weg"] + [z for z, _ in plan["nachziehen"]]
-                           if eid(z.arc.Id) in gesperrt)
-    melden("S&D-Modell aktualisieren …")
+    mit_arc = (plan["geaendert"] + plan["weg"] + [z for z, _ in plan["nachziehen"]] +
+               plan["w_geaendert"] + plan["w_weg"] + plan["w_nachziehen"])
+    melden(3)
+    frei, gesperrt = _bearbeitbar(ziel, [z.arc.Id for z in mit_arc])
+    erg["gesperrt"] = dict((z.nummer, gesperrt[eid(z.arc.Id)]) for z in mit_arc if eid(z.arc.Id) in gesperrt)
+    for k in ("w_geaendert", "w_neu", "w_entfaellt", "w_geloescht", "nicht_kopiert"):
+        erg[k] = 0
+    melden(4)
     with _transaktion(ziel, "DBK: S&D zurückspielen") as t:
         t.Start()
         rueckfluss.parameter_sicherstellen(ziel, [ziel.Settings.Categories.get_Item(GM)], PARAM_EXPORT)
+        _weitere_binden(ziel, doc, [z.unser for z in plan["w_neu"] + plan["w_geaendert"]])
         for z, werte in plan["nachziehen"]:
             if eid(z.arc.Id) in frei:
                 for g, w in werte.items():
                     _setzen(z.arc, g, w)
                 erg["nachgezogen"] += 1
+        for z in plan["w_nachziehen"]:          # weitere Elemente: Hinweis der letzten Runde leeren
+            if eid(z.arc.Id) in frei:
+                _setzen(z.arc, AENDERUNG_GUID, "")
         ersetzen = [z for z in plan["geaendert"] if eid(z.arc.Id) in frei]
-        kopien = _kopieren(doc, [z.unser for z in ersetzen + plan["neu"]], ziel)
-        for z in ersetzen:
+        w_ersetzen = [z for z in plan["w_geaendert"] if eid(z.arc.Id) in frei]
+        kopien, erg["nicht_kopiert"] = _kopieren(
+            doc, [z.unser for z in ersetzen + plan["neu"] + w_ersetzen + plan["w_neu"]], ziel)
+        for z in ersetzen + w_ersetzen:
             k = kopien.get(z.unser.UniqueId)
             if k is None:
                 continue
             _setzen(k, ID_GUID, z.unser.UniqueId)
-            _setzen(k, KOMMENTAR_GUID, z.kommentar_arc)
-            _setzen(k, AENDERUNG_GUID, z.aenderung + " – bitte erneut prüfen")
-            ziel.Delete(z.arc.Id)
-            erg["geaendert"] += 1
-        for z in plan["neu"]:
+            if isinstance(z, Zeile):
+                _setzen(k, KOMMENTAR_GUID, z.kommentar_arc)
+                _setzen(k, AENDERUNG_GUID, z.aenderung + " – bitte erneut prüfen")
+                erg["geaendert"] += 1
+            else:
+                _setzen(k, AENDERUNG_GUID, z.aenderung)
+                erg["w_geaendert"] += 1
+            if z.arc.IsValidObject:             # kann schon mit einem anderen Element weggefallen sein
+                ziel.Delete(z.arc.Id)
+        for z in plan["neu"] + plan["w_neu"]:
             k = kopien.get(z.unser.UniqueId)
             if k is not None:
                 _setzen(k, ID_GUID, z.unser.UniqueId)
                 _setzen(k, AENDERUNG_GUID, "Neu")
-                erg["neu"] += 1
-        for z in plan["weg"]:
-            if eid(z.arc.Id) not in frei:
+                erg["neu" if isinstance(z, Zeile) else "w_neu"] += 1
+        for z in plan["weg"] + plan["w_weg"]:
+            if eid(z.arc.Id) not in frei or not z.arc.IsValidObject:
                 continue
+            vorsilbe = "" if isinstance(z, Zeile) else "w_"
             if _text(z.arc, AENDERUNG_GUID).startswith("Entfällt"):
                 ziel.Delete(z.arc.Id)             # war schon eine Runde „Entfällt“
-                erg["geloescht"] += 1
+                erg[vorsilbe + "geloescht"] += 1
             else:
                 _setzen(z.arc, AENDERUNG_GUID, "Entfällt")
-                erg["entfaellt"] += 1
+                erg[vorsilbe + "entfaellt"] += 1
+        # Alte Parameter erst entfernen, wenn alle Werte daraus übertragen sind (kein betroffenes Element gesperrt)
+        if plan["alte_parameter"] and not any(eid(z.arc.Id) not in frei for z, _ in plan["nachziehen"]):
+            erg["alte_entfernt"] = alte_parameter_entfernen(ziel)
         t.Commit()
     _merker(doc, {"ansicht": plan["ansicht"].Name, "sd_modell": ziel.Title, "zeit": time.strftime("%d.%m.%Y %H:%M")})
+    melden(len(SCHRITTE_AKTUALISIEREN))
     return erg

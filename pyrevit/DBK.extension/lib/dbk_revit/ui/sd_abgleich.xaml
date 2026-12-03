@@ -12,23 +12,22 @@
 
     <!-- Auswahl -->
     <Border Style="{StaticResource Karte}" Margin="0,0,0,10">
-      <StackPanel>
-        <TextBlock TextWrapping="Wrap" Foreground="#52525b" Margin="0,0,0,8"
-                   Text="Prüfung der Architektur zu uns holen: Freigaben und Kommentare aus dem S&amp;D-Modell (verknüpft oder geöffnet) in unser Modell übernehmen. Das S&amp;D-Modell bleibt unverändert. „Verknüpfung neu laden“ holt den letzten synchronisierten Stand der Architektur."/>
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/>
-            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBlock Text="Unsere 3D-Ansicht" Style="{StaticResource Etikett}"/>
-          <ComboBox Grid.Column="1" x:Name="c_ansicht"/>
-          <TextBlock Grid.Column="3" Text="S&amp;D-Modell" Style="{StaticResource Etikett}"/>
-          <ComboBox Grid.Column="4" x:Name="c_modell"/>
-          <Button Grid.Column="5" x:Name="b_laden" Content="Verknüpfung neu laden" Margin="10,0,0,0"
-                  ToolTip="Verknüpftes S&amp;D-Modell neu laden (letzter synchronisierter Stand der Architektur) und neu vergleichen"/>
-          <Button Grid.Column="6" x:Name="b_neu" Content="Vergleichen" Style="{StaticResource Haupt}" Margin="8,0,0,0" MinWidth="110"/>
-        </Grid>
-      </StackPanel>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/>
+          <ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="3D-Ansicht" Style="{StaticResource Etikett}"/>
+        <ComboBox Grid.Column="1" x:Name="c_ansicht"/>
+        <TextBlock Grid.Column="3" Text="S&amp;D-Modell" Style="{StaticResource Etikett}"/>
+        <ComboBox Grid.Column="4" x:Name="c_modell"
+                  ToolTip="Alle geladenen Verknüpfungen und geöffneten Modelle – passende S&amp;D-Modelle stehen oben"/>
+        <Button Grid.Column="5" x:Name="b_laden" Content="Neu laden" Margin="10,0,0,0"
+                ToolTip="Verknüpfung neu laden (letzter synchronisierter Stand der Architektur) und neu vergleichen"/>
+        <Button Grid.Column="6" x:Name="b_neu" Content="Vergleichen" Style="{StaticResource Haupt}" Margin="8,0,0,0" MinWidth="110"/>
+        <Button Grid.Column="7" x:Name="b_info" Content="?" Width="30" Padding="0,3" Margin="8,0,0,0" ToolTip="Anleitung (PDF)"/>
+      </Grid>
     </Border>
 
     <!-- Zahlen -->
@@ -64,6 +63,8 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="b_bericht" Content="Bericht (PDF)" Margin="0,0,8,0"
+                  ToolTip="Prüfbericht: Liste aller Durchbrüche mit Freigabe, dann je Durchbruch eine halbe Seite"/>
           <Button x:Name="b_markieren" Content="In Revit markieren" Margin="0,0,8,0"
                   ToolTip="Gewählte Zeilen bei uns markieren und heranzoomen – das Fenster bleibt offen"/>
           <Button x:Name="b_uebernehmen" Content="Übernehmen" Style="{StaticResource Gruen}" Margin="0,0,8,0" MinWidth="120"
@@ -71,9 +72,9 @@
           <Button x:Name="b_zu" Content="Schließen" MinWidth="90"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <CheckBox x:Name="c_status" Content="Freigabe übernehmen" IsChecked="True" Margin="0,0,14,0"/>
-          <CheckBox x:Name="c_kommentar" Content="Kommentar übernehmen" IsChecked="True" Margin="0,0,14,0"/>
-          <CheckBox x:Name="c_synchron" Content="nur bei passender Lage und Größe" IsChecked="True"
+          <CheckBox x:Name="c_status" Content="Freigabe" IsChecked="True" Margin="0,0,14,0"/>
+          <CheckBox x:Name="c_kommentar" Content="Kommentar" IsChecked="True" Margin="0,0,14,0"/>
+          <CheckBox x:Name="c_synchron" Content="nur unveränderte" IsChecked="True"
                     ToolTip="Freigaben für Durchbrüche, die bei uns inzwischen verschoben oder geändert sind, nicht übernehmen"/>
         </StackPanel>
       </DockPanel>
